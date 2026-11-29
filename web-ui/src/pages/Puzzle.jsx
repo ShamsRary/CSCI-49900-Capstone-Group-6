@@ -235,21 +235,9 @@ export default function Scene() {
     // memory 5: the hint text shown in the top bar. "" means no hint yet.
     const [hint, setHint] = useState("");
 
-    if (!questions.length) {
-        return (
-            <section>
-                <div className="card">
-                    <h1>No puzzle selected</h1>
-                    <p>Create a puzzle first, then generate it to play.</p>
-                    <Link to="/create" className="btn">Create a Puzzle</Link>
-                </div>
-            </section>
-        );
-    }
-
-    // Updates the "currentCoM" ref based on the "voxels".
+    // Updates the "currentCoM" ref based on the "voxels", and "cubeTilt" according to that.
     // Only voxels that were answered will contribute weight to the calculation.
-    function calculateCoM() {
+    useEffect(() => {
         let sx, sy, sz, c;
         sx = sy = sz = c = 0.;
         voxels.Voxels.map((v) => {
@@ -260,7 +248,32 @@ export default function Scene() {
                 sz += v[2];
             }
         });
-        currentCoM.current = c == 0. ? [0., 0., 0.] : [sx / c, sy / c, sz / c];
+        console.log(`CoM counted ${c}`);
+        const hs = voxels.Size / 2.;
+        currentCoM.current = c === 0. ? [0., 0., 0.] : [sx / c - hs, sy / c - hs, sz / c - hs];
+
+        //TODO: for testing purposes, print out the CoM offset in the console
+        //const CoM1 = currentCoM.current;
+        //const CoM2 = voxels.CoM;
+        //const delta = [CoM1[0] - CoM2[0], CoM1[1] - CoM2[1], CoM1[2] - CoM2[2]];
+        const delta = currentCoM.current;
+        const distSq = delta[0] ** 2 + delta[1] ** 2 + delta[2] ** 2;
+        const dist = distSq ** 0.5;
+        //const score = dist * answered.length;
+        console.log(`CoM delta: ${delta}, score: ${dist}`);
+        setCubeTilt(delta);
+    }, [voxels]);
+
+    if (!questions.length) {
+        return (
+            <section>
+                <div className="card">
+                    <h1>No puzzle selected</h1>
+                    <p>Create a puzzle first, then generate it to play.</p>
+                    <Link to="/create" className="btn">Create a Puzzle</Link>
+                </div>
+            </section>
+        );
     }
 
     // Runs when the player chooses a question to answer.
@@ -312,16 +325,15 @@ export default function Scene() {
         if(clean(answer) === clean(selectedQuestion.answer)) {
             setFeedback("correct");
 
-
             // save this question as answered, unless it's already in the list
             if (!answered.includes(selectedQuestion.number)) {
+                setAnswered([...answered, selectedQuestion.number]);
                 undoStack.current.push({ answered, voxels: structuredClone(voxels) });
                 redoStack.current = [];
                 setCanUndo(true);
                 setCanRedo(false);
                 setProgressChanged(true);
                 //progressChanged.current = true;
-                setAnswered([...answered, selectedQuestion.number]);
 
                 //reveal the answered word in the puzzle
                 setVoxels(original => {
@@ -336,21 +348,9 @@ export default function Scene() {
                             vd.Voxels[vi][4] = answerWord[i] ? 0xFFFFFF : 0x888888;
                         }
                     });
+
                     return vd;
                 })
-
-                //update CoM after every answer
-                calculateCoM();
-
-                //TODO: for testing purposes, print out the CoM offset in the console
-                const CoM1 = currentCoM.current;
-                const CoM2 = voxels.CoM;
-                const delta = [CoM1[0] - CoM2[0], CoM1[1] - CoM2[1], CoM1[2] - CoM2[2]];
-                const distSq = delta[0] ** 2 + delta[1] ** 2 + delta[2] ** 2;
-                const dist = distSq ** 0.5;
-                //const score = dist * answered.length;
-                console.log(`CoM delta: ${delta}, score: ${dist}`);
-                setCubeTilt(delta);
             }
         } 
         else {

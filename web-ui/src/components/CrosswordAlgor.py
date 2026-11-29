@@ -60,13 +60,13 @@ def Generate(
     *,
     intersectionBias: float = 0,
     size: int = 3
-) -> tuple[dict[Vec, str], dict[str, list[Vec]], Vec]:
+) -> tuple[dict[Vec, str], dict[str, list[Vec]], Vec, int]:
 
     global CANCEL_FLAG
 
     all_words = words | priority
     if not all_words:
-        return {}, {}, (0.0, 0.0, 0.0)
+        return {}, {}, (0.0, 0.0, 0.0), 0
 
     letterVolume: int = sum(map(len, all_words))
     maxlen: int = max(map(len, all_words))
@@ -324,7 +324,7 @@ def Generate(
     #priority words are placed first, in a way that maximizes *imbalance*
     for w in priority:
         if CANCEL_FLAG:
-            return {}, {}, (0, 0, 0)
+            return {}, {}, (0, 0, 0), 0
 
         pos, dir = BestPlacement(w, sp, sc, True)
         if pos and dir:
@@ -339,7 +339,7 @@ def Generate(
     ordered: list[str] = sorted(words, key=len, reverse=True)
     for w in ordered:
         if CANCEL_FLAG:
-            return {}, {}, (0, 0, 0)
+            return {}, {}, (0, 0, 0), 0
 
         if w in priority: continue
         pos, dir = BestPlacement(w, sp, sc)
@@ -353,7 +353,7 @@ def Generate(
 
     finalCoM: Vec = CoM(output)
     print(f"Algorithm: finished at size={size}, CoM={repr(finalCoM)}")
-    return output, groups, finalCoM
+    return output, groups, finalCoM, size
 
 #everything below is for interoperability with Pyodide
 
@@ -367,6 +367,7 @@ class Output(typing.TypedDict):
     Voxels: list[list[typing.Any]]
     Words: dict[str, list[Vec]]
     CoM: list[float]
+    Size: int
 
 #debounce for the interface
 RUNNING: bool = False
@@ -386,7 +387,7 @@ def GenerateJSON(i: Input) -> Output | None:
     voxels = words = CoM_val = canceled = None
     try:
         RUNNING = True
-        voxels, words, CoM_val = Generate(
+        voxels, words, CoM_val, size = Generate(
             set(i["Words"]),
             set(i["Priority"]),
             intersectionBias=i["IntersectionBias"],
@@ -406,5 +407,6 @@ def GenerateJSON(i: Input) -> Output | None:
     return {
         "Voxels": [[p[0], p[1], p[2], c] for p, c in voxels.items()],
         "Words": words,
-        "CoM": [CoM_val[0], CoM_val[1], CoM_val[2]]
+        "CoM": [CoM_val[0], CoM_val[1], CoM_val[2]],
+        "Size": size,
     }

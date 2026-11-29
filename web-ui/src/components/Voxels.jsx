@@ -32,7 +32,7 @@ function makeLetterTexture(letter) {
 }
 
 // All voxels that share one letter, drawn as a single InstancedMesh.
-function LetterGroup({ letter, voxels, offset, clicked, tilt }) {
+function LetterGroup({ letter, voxels, offset, clicked }) {
     const meshRef = useRef();
     const texture = useMemo(() => makeLetterTexture(letter), [letter]);
 
@@ -60,17 +60,13 @@ function LetterGroup({ letter, voxels, offset, clicked, tilt }) {
         clicked?.({ voxel: voxels[id] });
     };
 
-    useFrame((_, dt) => {
-        meshRef.current.quaternion.slerp(tilt, 1 - Math.exp(-20 * dt))  // smooth settle
-    })
-
     return (
         <instancedMesh
             ref={meshRef}
             args={[undefined, undefined, voxels.length]}
             //rotation={[45 + (tilt?.[0] ?? 0), 45 + (tilt?.[1] ?? 0), tilt?.[2] ?? 0]}
             onClick={handleClick}
-            //key={`LetterGroup${letter}`}
+            key={voxels.length}
         >
             <boxGeometry args={[1, 1, 1]} />
             <meshStandardMaterial map={texture} />
@@ -114,7 +110,17 @@ export default function Voxels({ voxels, clicked, tilt }) {
         return q;
     }, [tilt]);
 
-    return groups.map(([letter, items]) => (
-        <LetterGroup key={letter} letter={letter} voxels={items} offset={offset} clicked={clicked} tilt={target} />
-    ));
+    const g = useRef(null);
+
+    useFrame((_, dt) => {
+        g.current.quaternion.slerp(target, 1 - Math.exp(-20 * dt))  // smooth settle
+    })
+
+    return <group ref={g}>
+    {
+        groups.map(([letter, items]) => (
+            <LetterGroup key={letter} letter={letter} voxels={items} offset={offset} clicked={clicked} />
+        ))
+    }
+    </group>
 }
