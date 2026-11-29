@@ -1,10 +1,13 @@
 "use strict";
 
 import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
+import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
 
 const dummy = new THREE.Object3D();
 const tmpColor = new THREE.Color();
+
+const DOWN = new THREE.Vector3(0, -1, 0);
 
 // Draws one letter on a canvas and wraps it in a texture.
 function makeLetterTexture(letter) {
@@ -29,7 +32,7 @@ function makeLetterTexture(letter) {
 }
 
 // All voxels that share one letter, drawn as a single InstancedMesh.
-function LetterGroup({ letter, voxels, offset, clicked }) {
+function LetterGroup({ letter, voxels, offset, clicked, tilt }) {
     const meshRef = useRef();
     const texture = useMemo(() => makeLetterTexture(letter), [letter]);
 
@@ -57,14 +60,24 @@ function LetterGroup({ letter, voxels, offset, clicked }) {
         clicked?.({ voxel: voxels[id] });
     };
 
+    useFrame((_, dt) => {
+        meshRef.current.quaternion.slerp(tilt, 1 - Math.exp(-20 * dt))  // smooth settle
+    })
+
     return (
-        <instancedMesh ref={meshRef} args={[undefined, undefined, voxels.length]} rotation={[45, 45, 0]} onClick={handleClick}>
+        <instancedMesh
+            ref={meshRef}
+            args={[undefined, undefined, voxels.length]}
+            //rotation={[45 + (tilt?.[0] ?? 0), 45 + (tilt?.[1] ?? 0), tilt?.[2] ?? 0]}
+            onClick={handleClick}
+            //key={`LetterGroup${letter}`}
+        >
             <boxGeometry args={[1, 1, 1]} />
             <meshStandardMaterial map={texture} />
         </instancedMesh>
     );
 }
-export default function Voxels({ voxels, clicked }) {
+export default function Voxels({ voxels, clicked, tilt }) {
 
     // Group voxels by letter. Recomputed only when the data changes.
     const groups = useMemo(() => {
@@ -92,7 +105,16 @@ export default function Voxels({ voxels, clicked }) {
         return [(mx + Mx) / -2, (my + My) / -2, (mz + Mz) / -2]
     }, [voxels]);
 
+    const target = useMemo(() => {
+        const off = new THREE.Vector3(tilt[0], tilt[1], tilt[2]);
+        const q = new THREE.Quaternion();
+        if (off.lengthSq() > 1e-12) {
+            q.setFromUnitVectors(off.clone().normalize(), DOWN)   // "heavy side down"
+        }
+        return q;
+    }, [tilt]);
+
     return groups.map(([letter, items]) => (
-        <LetterGroup key={letter} letter={letter} voxels={items} offset={offset} clicked={clicked} />
+        <LetterGroup key={letter} letter={letter} voxels={items} offset={offset} clicked={clicked} tilt={target} />
     ));
 }

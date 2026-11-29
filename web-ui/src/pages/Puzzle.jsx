@@ -60,6 +60,7 @@ export default function Scene() {
     const [isRegenerating, setIsRegenerating] = useState(false);
     const [showRegenerateConfirm, setShowRegenerateConfirm] = useState(false);
     const [intersectionBias, setIntersectionBias] = useState(10);
+    const [cubeTilt, setCubeTilt] = useState([0., 0., 0.]);
 
     function randomizeIntersectionBias() {
         setIntersectionBias(Math.round((0.5 + Math.random() * 9.5) * 10) / 10);
@@ -177,7 +178,8 @@ export default function Scene() {
             setAnswer("");
             setFeedback("");
             setHint("");
-            progressChanged.current = true;
+            setProgressChanged(true);
+            //progressChanged.current = true;
             setAnswered([]);
             undoStack.current = [];
             redoStack.current = [];
@@ -208,9 +210,9 @@ export default function Scene() {
 
     // memory 4: the numbers of the questions answered correctly, like [1, 4, 7]
     const [answered, setAnswered] = useState(() => readSavedAnswers(state?.puzzleId, questions.length));
-    const progressChanged = useRef(false);
+    const [progressChanged, setProgressChanged] = useState(false);
     useEffect(() => {
-        if (!progressChanged.current || !state?.puzzleId || questions.length === 0) return;
+        if (!progressChanged || !state?.puzzleId || questions.length === 0) return;
         try {
             const saved = JSON.parse(localStorage.getItem("puzzles") ?? "[]");
             const updated = saved.map((puzzle) => puzzle.id === state.puzzleId
@@ -224,7 +226,7 @@ export default function Scene() {
         } catch {
             // Keep the game playable if browser storage is unavailable.
         }
-    }, [answered.length, questions.length, state?.puzzleId]);
+    }, [answered, progressChanged, questions.length, state?.puzzleId]);
     const undoStack = useRef([]);
     const redoStack = useRef([]);
     const [canUndo, setCanUndo] = useState(false);
@@ -317,7 +319,8 @@ export default function Scene() {
                 redoStack.current = [];
                 setCanUndo(true);
                 setCanRedo(false);
-                progressChanged.current = true;
+                setProgressChanged(true);
+                //progressChanged.current = true;
                 setAnswered([...answered, selectedQuestion.number]);
 
                 //reveal the answered word in the puzzle
@@ -345,8 +348,9 @@ export default function Scene() {
                 const delta = [CoM1[0] - CoM2[0], CoM1[1] - CoM2[1], CoM1[2] - CoM2[2]];
                 const distSq = delta[0] ** 2 + delta[1] ** 2 + delta[2] ** 2;
                 const dist = distSq ** 0.5;
-                const score = dist * answered.length;
-                console.log(`CoM score: ${score}`);
+                //const score = dist * answered.length;
+                console.log(`CoM delta: ${delta}, score: ${dist}`);
+                setCubeTilt(delta);
             }
         } 
         else {
@@ -358,7 +362,8 @@ export default function Scene() {
         const previous = undoStack.current.pop();
         if (!previous) return;
         redoStack.current.push({ answered, voxels: structuredClone(voxels) });
-        progressChanged.current = true;
+        setProgressChanged(true);
+        //progressChanged.current = true;
         setAnswered(previous.answered);
         setVoxels(previous.voxels);
         setFeedback("");
@@ -370,7 +375,8 @@ export default function Scene() {
         const next = redoStack.current.pop();
         if (!next) return;
         undoStack.current.push({ answered, voxels: structuredClone(voxels) });
-        progressChanged.current = true;
+        setProgressChanged(true);
+        //progressChanged.current = true;
         setAnswered(next.answered);
         setVoxels(next.voxels);
         setFeedback("");
@@ -451,7 +457,7 @@ export default function Scene() {
                     <Canvas camera={{ position: [0, 0, 20], fov: 20 }}>
                         <OrbitControls />
                         <ambientLight intensity={10} />
-                        <Voxels voxels={voxels} clicked={voxelClicked} />
+                        <Voxels voxels={voxels} clicked={voxelClicked} tilt={cubeTilt} />
                     </Canvas>
                 </div>
 
