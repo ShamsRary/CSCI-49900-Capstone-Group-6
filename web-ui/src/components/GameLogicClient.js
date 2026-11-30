@@ -1,6 +1,5 @@
 const worker = new Worker(new URL("./GameLogicEngine.js", import.meta.url), { type: "module" });
 
-
 let queue = Promise.resolve();
 function run(message) {
   const result = queue.then(() => new Promise((resolve, reject) => {
@@ -19,6 +18,7 @@ export const UseHint = (index) => run({type: "hint", index});
 export const RevealAnswer = (index) => run({type: "reveal", index});
 export const GetSnapshot = () => run({type: "snapshot"});
 export const GetSummary = () => run({type: "summary"});
+export const Unsolve = (index) => run({type: "unsolve", index});
 export const GetPriority = (limit) => run({type: "priority", limit});
 export const EndGame = () => run({type: "end"});
 export const Regenerate = (limit, size, bias) => run({type: "regenerate", limit, size, bias});

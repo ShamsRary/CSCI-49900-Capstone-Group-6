@@ -1,13 +1,13 @@
 import { loadPyodide } from "pyodide";
 import init from "../../../game/__init__.py?raw";
-import parser from "../../../game/parser.py?raw";
+import validation from "../../../game/validation.py?raw";
 import hints from "../../../game/hints.py?raw";
 import game from "../../../game/game.py?raw";
 import layout from "../../../game/layout.py?raw";
 
 const ready = loadPyodide().then((py) => {
   py.FS.mkdir("game");
-  const files = { __init__: init, parser, hints, game, layout };
+  const files = { __init__: init, validation, hints, game, layout };
   for (const [name, src] of Object.entries(files)) py.FS.writeFile(`game/${name}.py`, src);
   return py;
 });
@@ -18,7 +18,7 @@ async function handle(py, { type, pairs, index, guess, words, limit, size, bias 
   if (type === "start") {
     py.globals.set("PAIRS", py.toPy(pairs));
     return toJs(await py.runPythonAsync(`
-from game.parser import validate_questions
+from game.validation import validate_questions
 from game.game import Game
 from game.layout import build_generator_input
 QS = validate_questions(PAIRS)
@@ -42,18 +42,22 @@ GAME.start()
     return toJs(await py.runPythonAsync(`GAME.snapshot()`));
   }
   if (type === "layout") {
-if (!words || Object.keys(words).length === 0) throw new Error("No cube layout to use: the generator was cancelled or failed.");
+    if (!words || Object.keys(words).length === 0) throw new Error("No cube layout to use: the generator was cancelled or failed.");
     py.globals.set("WORDS", py.toPy(words));
     return toJs(await py.runPythonAsync(`
 GAME.set_layout({"Words": WORDS})
 GAME.snapshot()
 `));
   }
-    if(type === "regenerate") {
+  if (type === "regenerate") {
     py.globals.set("LIMIT", limit ?? undefined);
     py.globals.set("SIZE", size ?? undefined);
     py.globals.set("BIAS", bias ?? undefined);
     return toJs(await py.runPythonAsync(`GAME.regenerate(LIMIT, SIZE, BIAS)`));
+  }
+  if (type === "unsolve") {
+    await py.runPythonAsync(`GAME.unsolve(IDX)`);
+    return toJs(await py.runPythonAsync(`GAME.snapshot()`));
   }
   if (type === "priority") {
     py.globals.set("LIMIT", limit ?? undefined);

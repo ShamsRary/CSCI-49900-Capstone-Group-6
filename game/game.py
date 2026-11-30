@@ -3,7 +3,7 @@ import random
 from game.hints import get_hint, get_pattern
 from game.layout import (DEFAULT_INTERSECTION_BIAS, build_generator_input,
                          check_intersection_bias, link_layout)
-from game.parser import normalize
+from game.validation import normalize
 
 NOT_STARTED = "not_started"
 PLAYING = "playing"
@@ -40,6 +40,7 @@ class Game:
         self.round_hints = [0] * len(questions)   # hints given before a layout is set
         self.cells = None        # {question index: [cube positions]} once a layout is set
         self.revealed = set()    # cube positions whose letters are visible (hints and solved words)
+        self.hint_cells = set()  # the part of `revealed` that came from hints (kept when a question is un-solved)
         self.round = 1
         self.intersection_bias = DEFAULT_INTERSECTION_BIAS   # the setting used for the current cube
         self.rng = rng or random.Random()
@@ -123,6 +124,7 @@ class Game:
         for pos in self.cells[index]:
             if pos not in self.revealed:
                 self.revealed.add(pos)
+                self.hint_cells.add(pos)
                 self.hints_used[index] += 1
                 break
         return self._pattern(index)
@@ -141,6 +143,27 @@ class Game:
         if all(self.solved):
             self.status = FINISHED
         return {"answer": self.questions[index]["answer"], "finished": self.status == FINISHED}
+
+    def unsolve(self, index):
+        """Undo a solved question (for an undo button). The behavior history is kept."""
+        if self.status == NOT_STARTED:
+            raise ValueError("Game is not in progress")
+        self._require_valid_index(index)
+        if not self.solved[index]:
+            raise ValueError(f"Question {index} is not solved")
+        self.solved[index] = False
+        self.given_up[index] = False
+        self.status = PLAYING
+        self._recompute_revealed()
+
+    def _recompute_revealed(self):
+        if self.cells is None:
+            return
+        revealed = set(self.hint_cells)
+        for i, done in enumerate(self.solved):
+            if done:
+                revealed.update(self.cells[i])
+        self.revealed = revealed
 
     def regenerate(self, priority_limit=None, size=None, intersection_bias=None):
         """Start a fresh round on a new layout.
@@ -177,6 +200,7 @@ class Game:
         self.given_up = [False] * count
         self.round_hints = [0] * count
         self.revealed = set()
+        self.hint_cells = set()
         self.cells = None
         self.status = PLAYING
         return {

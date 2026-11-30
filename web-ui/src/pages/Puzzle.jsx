@@ -5,6 +5,8 @@ import { Link, useLocation } from "react-router-dom";
 
 import Voxels from "../components/Voxels"
 import { GenerateAsync } from "../components/AlgorInterface.js"
+import { useGameLogic } from "../components/useGameLogic.js"
+import  GameLogicPanel  from "../components/GameLogicPanel.jsx"
 
 // Keep the original sample puzzle available for the class demonstration at /puzzle.
 const sampleQuestions = [
@@ -234,6 +236,42 @@ export default function Scene() {
 
     // memory 5: the hint text shown in the top bar. "" means no hint yet.
     const [hint, setHint] = useState("");
+
+
+    
+    // ---- Game logic connection ----
+
+    // A new cube starts a new round, so the page's own progress is cleared (same steps as regeneratePuzzle above).
+    function resetPageForNewCube() {
+        setSelected(null);
+        setAnswer("");
+        setFeedback("");
+        setHint("");
+        setAnswered([]);
+        undoStack.current = [];
+        redoStack.current = [];
+        setCanUndo(false);
+        setCanRedo(false);
+        setGenerationError("");
+        try {
+            // clear this puzzle's saved progress, the way the page saves it
+            const saved = JSON.parse(localStorage.getItem("puzzles") ?? "[]");
+            localStorage.setItem("puzzles", JSON.stringify(saved.map((puzzle) => puzzle.id === state?.puzzleId
+                ? { ...puzzle, answeredQuestions: [], completed: false }
+                : puzzle)));
+        } catch {
+            // Keep the game playable if browser storage is unavailable.
+        }
+    }
+
+    const gameLogic = useGameLogic({
+        questions, voxels, setVoxels, answered, selected, answer, intersectionBias,
+        voxelIndexOf: (key) => voxelToIndexMap.current.get(key),
+        adoptGeneratedCube: (generated) => prepareGeneratedPuzzle(generated, false),
+        resetPageForNewCube,
+        closeRegenerateDialog: () => setShowRegenerateConfirm(false),
+    });
+    // ---- end of the game logic connection ----
 
     // Updates the "currentCoM" ref based on the "voxels", and "cubeTilt" according to that.
     // Only voxels that were answered will contribute weight to the calculation.
@@ -497,7 +535,12 @@ export default function Scene() {
                             </div>
                         ))}
                     </div>
-
+                    <GameLogicPanel
+                        gameLogic={gameLogic}
+                        selectedQuestion={selectedQuestion}
+                        alreadyAnswered={selectedQuestion ? answered.includes(selectedQuestion.number) : false}
+                        markAnswered={(number) => setAnswered((current) => (current.includes(number) ? current : [...current, number]))}
+                    />
 
                     {/* answer  */}
                     {/* The && means: only draw this card if selectedQuestion has something in it.
@@ -559,6 +602,9 @@ export default function Scene() {
                             <button className="btn-hint" onClick={() => setShowRegenerateConfirm(false)} disabled={isRegenerating}>Cancel</button>
                             <button className="btn-hint" onClick={regeneratePuzzle} disabled={isRegenerating}>
                                 {isRegenerating ? "Generating…" : "Regenerate"}
+                            </button>
+                                <button className="btn-hint" onClick={gameLogic.regenerate} disabled={!gameLogic.ready || gameLogic.busy || isRegenerating}>
+                                Regenerate from my weak spots
                             </button>
                         </div>
                     </div>
