@@ -141,6 +141,7 @@ export function useGameLogic(page) {
   // Reveal one more letter (skips letters already showing). Returns the pattern, like "t o _".
   const letterHint = useCallback((number) => enqueue(async () => {
     const pattern = await UseHint(number - 1);
+    if (!pattern.includes("_")) mirrored.current.add(number);   // every letter is showing, so the game has it as solved
     await refreshNow();
     return pattern;
   }), [enqueue, refreshNow]);

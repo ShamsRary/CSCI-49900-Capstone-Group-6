@@ -38,6 +38,7 @@ class Game:
         # This round only: cleared when the cube is regenerated
         self.given_up = [False] * len(questions)
         self.round_hints = [0] * len(questions)   # hints given before a layout is set
+        self.round_letters = [0] * len(questions)  # letters revealed by hints this round (they stop counting if the whole word ends up revealed)
         self.cells = None        # {question index: [cube positions]} once a layout is set
         self.revealed = set()    # cube positions whose letters are visible (hints and solved words)
         self.hint_cells = set()  # the part of `revealed` that came from hints (kept when a question is un-solved)
@@ -119,15 +120,36 @@ class Game:
             if self.round_hints[index] < len(answer):
                 self.round_hints[index] += 1
                 self.hints_used[index] += 1
+                self.round_letters[index] += 1
+                if self.round_hints[index] == len(answer):
+                    self._reveal_by_letters(index)
             return get_hint(answer, self.round_hints[index])
 
         for pos in self.cells[index]:
             if pos not in self.revealed:
-                self.revealed.add(pos)
-                self.hint_cells.add(pos)
-                self.hints_used[index] += 1
+                if all(other in self.revealed or other == pos for other in self.cells[index]):
+                    # this was the last hidden letter, so the whole word is now revealed
+                    self._reveal_by_letters(index)
+                else:
+                    self.revealed.add(pos)
+                    self.hint_cells.add(pos)
+                    self.hints_used[index] += 1
+                    self.round_letters[index] += 1
                 break
         return self._pattern(index)
+
+    def _reveal_by_letters(self, index):
+        """The player revealed the last hidden letter with hints. That counts as showing the whole
+        word: the question is given up (GIVE_UP_SCORE), and this round's letter hints for it stop
+        counting separately, so the question scores GIVE_UP_SCORE in total."""
+        self.hints_used[index] -= self.round_letters[index]
+        self.round_letters[index] = 0
+        self.solved[index] = True
+        self.given_up[index] = True
+        self.give_ups[index] += 1
+        self._show_word(index)
+        if all(self.solved):
+            self.status = FINISHED
 
     def reveal(self, index):
         """Show the answer (give up on this question). It counts as solved, but not as earned."""
@@ -199,6 +221,7 @@ class Game:
         self.solved = [False] * count
         self.given_up = [False] * count
         self.round_hints = [0] * count
+        self.round_letters = [0] * count
         self.revealed = set()
         self.hint_cells = set()
         self.cells = None

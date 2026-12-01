@@ -1,7 +1,6 @@
-
 import json
 
-MIN_ANSWER_LENGTH = 3      # minimum length after normalizing
+MIN_ANSWER_LENGTH = 2      # minimum length after normalizing
 ALLOW_DUPLICATE_ANSWERS = False
 
 def normalize(text):
@@ -43,8 +42,7 @@ def validate_questions(data):
 
         if isinstance(answer, (int, float)) and not isinstance(answer, bool):
             problems.append(
-                f"answer {answer} contains only numbers "
-                f"(must include at least one letter)"
+                f"answer {answer} must be text, not a number (put it in quotes)"
             )
         elif not isinstance(answer, str) or not answer.strip():
             problems.append("missing or empty 'answer' (must be text)")
@@ -55,11 +53,6 @@ def validate_questions(data):
                 problems.append(
                     f'answer "{answer}" contains only punctuation or symbols '
                     f"(use letters or numbers)"
-                )
-            elif not any(ch.isalpha() for ch in norm):
-                problems.append(
-                    f'answer "{answer}" contains only numbers '
-                    f"(must include at least one letter)"
                 )
             elif len(norm) < MIN_ANSWER_LENGTH:
                 problems.append(

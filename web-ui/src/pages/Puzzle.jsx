@@ -5,9 +5,7 @@ import { Link, useLocation } from "react-router-dom";
 
 import Voxels from "../components/Voxels"
 import { GenerateAsync } from "../components/AlgorInterface.js"
-import { useGameLogic } from "../components/useGameLogic.js"
-import  GameLogicPanel  from "../components/GameLogicPanel.jsx"
-
+import { useGameLogic } from "../components/useGameLogic.js"  
 // Keep the original sample puzzle available for the class demonstration at /puzzle.
 const sampleQuestions = [
     { question: "What is the capital of France?", answer: "Paris" },
@@ -271,6 +269,16 @@ export default function Scene() {
         resetPageForNewCube,
         closeRegenerateDialog: () => setShowRegenerateConfirm(false),
     });
+
+    // The dialog's Regenerate button uses the game logic's regenerate: the game picks the priority
+    // words from the questions the player struggled with, then the new cube is generated and loaded.
+    // If the game logic is not available (for example it could not start), fall back to the page's own version.
+    const regenerating = isRegenerating || gameLogic.busy;
+
+    function onRegenerateClick() {
+        if (gameLogic.ready) gameLogic.regenerate();
+        else regeneratePuzzle();
+    }
     // ---- end of the game logic connection ----
 
     // Updates the "currentCoM" ref based on the "voxels", and "cubeTilt" according to that.
@@ -435,6 +443,58 @@ export default function Scene() {
         setHint("Starts with " + word[0].toUpperCase() + " and has " + word.length + " characters");
     }
 
+    // Runs when the player clicks "Reveal letter".
+    // Each click shows one more letter of the selected question (on the cube too). Revealing every letter
+    // counts as showing the whole word: the game logic gives up on the question, which scores
+    // like "Show answer" and feeds the next regenerate.
+    async function revealLetter() {
+        if (!selectedQuestion || answered.includes(selectedQuestion.number)) return;
+        if (!gameLogic.ready || gameLogic.busy) return;
+        const number = selectedQuestion.number;
+        const before = { answered, voxels: structuredClone(voxels) };   // for Undo, if this click reveals the whole word
+        try {
+            const pattern = await gameLogic.letterHint(number);
+            if (pattern.includes("_")) {
+                setHint("Q" + number + ": " + pattern);
+                return;
+            }
+            undoStack.current.push(before);
+            redoStack.current = [];
+            setCanUndo(true);
+            setCanRedo(false);
+            setAnswered((current) => (current.includes(number) ? current : [...current, number]));
+            setProgressChanged(true);
+            setFeedback("");
+            setHint("Answer: " + selectedQuestion.answer);
+        } catch (problem) {
+            setHint(problem.message);
+        }
+    }
+
+    // Runs when the player clicks "Show answer".
+    // The game logic gives up on the question. That counts toward the struggle ranking, so the next
+    // regenerate places these questions first. The answer appears on the cube and in the top bar.
+    async function showAnswer() {
+        if (!selectedQuestion || answered.includes(selectedQuestion.number)) return;
+        if (!gameLogic.ready || gameLogic.busy) return;
+        const number = selectedQuestion.number;
+        try {
+            // save the page's state first so Undo can take this back
+            undoStack.current.push({ answered, voxels: structuredClone(voxels) });
+            redoStack.current = [];
+            const revealedAnswer = await gameLogic.giveUp(number);
+            setCanUndo(true);
+            setCanRedo(false);
+            setAnswered((current) => (current.includes(number) ? current : [...current, number]));
+            setProgressChanged(true);
+            setFeedback("");
+            setHint("Answer: " + revealedAnswer);
+        } catch (problem) {
+            undoStack.current.pop();   // nothing was revealed, so there is nothing to undo
+            setHint(problem.message);
+        }
+    }
+
     const ringLength = 2 * Math.PI * 22;
     const ringFilled = (answered.length / questions.length) * ringLength;
     // ringFilled is the part of that length to color in, based on how many are answered.
@@ -482,6 +542,22 @@ export default function Scene() {
             <div className="topbar-card hint-card">
                 <button className="btn-hint" onClick={showHint} disabled={answered.length === questions.length}>
                     Hint
+                </button>
+                <button
+                    className="btn-hint"
+                    onClick={revealLetter}
+                    disabled={!selectedQuestion || alreadyAnswered || !gameLogic.ready || gameLogic.busy}
+                    title={!gameLogic.ready ? "Needs the game logic to be running" : "Pick a question first. Each click shows one more letter."}
+                >
+                    Reveal letter
+                </button>
+                <button
+                    className="btn-hint"
+                    onClick={showAnswer}
+                    disabled={!selectedQuestion || alreadyAnswered || !gameLogic.ready || gameLogic.busy}
+                    title={!gameLogic.ready ? "Needs the game logic to be running" : "Pick a question first. This shows its answer and counts as a give-up."}
+                >
+                    Show answer
                 </button>
 
                 {hint && <p className="hint-text">{hint}</p>}
@@ -535,13 +611,6 @@ export default function Scene() {
                             </div>
                         ))}
                     </div>
-                    <GameLogicPanel
-                        gameLogic={gameLogic}
-                        selectedQuestion={selectedQuestion}
-                        alreadyAnswered={selectedQuestion ? answered.includes(selectedQuestion.number) : false}
-                        markAnswered={(number) => setAnswered((current) => (current.includes(number) ? current : [...current, number]))}
-                    />
-
                     {/* answer  */}
                     {/* The && means: only draw this card if selectedQuestion has something in it.
                         With nothing selected it's undefined, so the card stays hidden. */}
@@ -599,12 +668,9 @@ export default function Scene() {
                             />
                         </div>
                         <div className="confirm-actions">
-                            <button className="btn-hint" onClick={() => setShowRegenerateConfirm(false)} disabled={isRegenerating}>Cancel</button>
-                            <button className="btn-hint" onClick={regeneratePuzzle} disabled={isRegenerating}>
-                                {isRegenerating ? "Generating…" : "Regenerate"}
-                            </button>
-                                <button className="btn-hint" onClick={gameLogic.regenerate} disabled={!gameLogic.ready || gameLogic.busy || isRegenerating}>
-                                Regenerate from my weak spots
+                            <button className="btn-hint" onClick={() => setShowRegenerateConfirm(false)} disabled={regenerating}>Cancel</button>
+                            <button className="btn-hint" onClick={onRegenerateClick} disabled={regenerating}>
+                                {regenerating ? "Generating..." : "Regenerate"}
                             </button>
                         </div>
                     </div>
