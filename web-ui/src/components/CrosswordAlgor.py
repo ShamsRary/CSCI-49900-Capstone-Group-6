@@ -355,6 +355,65 @@ def Generate(
     print(f"Algorithm: finished at size={size}, CoM={repr(finalCoM)}")
     return output, groups, finalCoM, size
 
+"""
+Greedy "heuristic best" fill order: at every step, fill the word that leaves
+the filled letters' center of mass closest to the cube's center.
+Returns (order, dists), where dists[i] is the CoM distance after filling order[i].
+Assumes every group is non-empty.
+"""
+def SolveOrder(
+    groups: dict[str, list[Vec]],
+    size: int,
+) -> tuple[list[str], list[float]]:
+    c: float = (size - 1) / 2
+
+    # which words own each voxel, and per-word coordinate sums / counts of unfilled voxels
+    owners: dict[Vec, list[str]] = {}
+    remSum: dict[str, list[float]] = {}
+    remCnt: dict[str, int] = {}
+    for w, vox in groups.items():
+        remSum[w] = [sum(v[0] for v in vox), sum(v[1] for v in vox), sum(v[2] for v in vox)]
+        remCnt[w] = len(vox)
+        for v in vox:
+            owners.setdefault(v, []).append(w)
+
+    filled: set[Vec] = set()
+    sx = sy = sz = 0.0 # coordinate sums of all filled voxels
+    sc = 0 # number of filled voxels
+    remaining: set[str] = set(groups)
+    order: list[str] = []
+    dists: list[float] = []
+
+    while remaining:
+        best: tuple[tuple[float, str], str, float] | None = None
+        for w in remaining:
+            n = sc + remCnt[w]
+            s = remSum[w]
+            dx = (sx + s[0]) / n - c
+            dy = (sy + s[1]) / n - c
+            dz = (sz + s[2]) / n - c
+            d = math.sqrt(dx*dx + dy*dy + dz*dz)
+            key = (round(d, 9), w)           # rounding + word name = stable tie-break
+            if best is None or key < best[0]:
+                best = (key, w, d)
+
+        assert best
+        _, w, d = best
+        for v in groups[w]:
+            if v in filled: continue          # shared crossing voxel, already counted
+            filled.add(v)
+            sx += v[0]; sy += v[1]; sz += v[2]; sc += 1
+            for u in owners[v]:               # every word through v has one fewer unfilled voxel
+                s = remSum[u]
+                s[0] -= v[0]; s[1] -= v[1]; s[2] -= v[2]
+                remCnt[u] -= 1
+
+        remaining.remove(w)
+        order.append(w)
+        dists.append(d)
+
+    return order, dists
+
 #everything below is for interoperability with Pyodide
 
 class Input(typing.TypedDict):
@@ -368,6 +427,8 @@ class Output(typing.TypedDict):
     Words: dict[str, list[Vec]]
     CoM: list[float]
     Size: int
+    OptimalPath: list[str]
+    OptimalCoMs: list[float]
 
 #debounce for the interface
 RUNNING: bool = False
@@ -384,7 +445,7 @@ def GenerateJSON(i: Input) -> Output | None:
         while RUNNING:
             pass
 
-    voxels = words = CoM_val = canceled = None
+    voxels = words = CoM_val = canceled = optPath = optCoMs = None
     try:
         RUNNING = True
         voxels, words, CoM_val, size = Generate(
@@ -393,6 +454,7 @@ def GenerateJSON(i: Input) -> Output | None:
             intersectionBias=i["IntersectionBias"],
             size=i["Size"]
         )
+        optPath, optCoMs = SolveOrder(words, size)
     except Exception:
         raise
     finally:
@@ -409,4 +471,6 @@ def GenerateJSON(i: Input) -> Output | None:
         "Words": words,
         "CoM": [CoM_val[0], CoM_val[1], CoM_val[2]],
         "Size": size,
+        "OptimalPath": optPath,
+        "OptimalCoMs": optCoMs,
     }
