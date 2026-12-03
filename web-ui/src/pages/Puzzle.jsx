@@ -94,8 +94,26 @@ export default function Scene() {
     const voxelToIndexMap = useRef(new Map()); //maps voxel coords expressed as strings to their index in "Voxels" array
     const voxelToWordsMap = useRef(new Map()); //maps voxel coords expressed as strings to words that uses them
     const currentCoM = useRef([0., 0., 0.]); //center of mass of the puzzle (only count voxels w/ letters)
+    const currentFilledVoxels = useRef(0); //how many voxels have letters (used for gravity mechanic)
     const lastPriorityWord = useRef(null);
 
+    //memory 1: which question the player clicked. Null means none yet.
+    const [selected, setSelected] = useState(null);
+
+    //memory 2: the text the player typed in answer box
+    const [answer, setAnswer] = useState("");
+
+    // Look through the list and grab the question that was clicked.
+    // .find() returns the first item where the test is true.
+    // If nothing is selected, it returns undefined (meaning "nothing").
+    const selectedQuestion = questions.find((q) => q.number === selected);
+
+    // memory 3: the result message. "" = nothing yet, "correct", or "wrong"
+    const [feedback, setFeedback] = useState("");
+
+    // memory 4: the numbers of the questions answered correctly, like [1, 4, 7]
+    const [answered, setAnswered] = useState(() => readSavedAnswers(state?.puzzleId, questions.length));
+    const [progressChanged, setProgressChanged] = useState(false);
     function prepareGeneratedPuzzle(generated, restoreProgress = true) {
         if (!generated) return;
 
@@ -134,6 +152,7 @@ export default function Scene() {
         setVoxels(generated);
     }
 
+    //regenerate voxels object whenever the set of questions change
     useEffect(() => {
         if (!questions.length) return;
         let cancelled = false;
@@ -152,7 +171,7 @@ export default function Scene() {
             .catch((error) => { if (!cancelled) setGenerationError(error.message); });
         return () => {
             cancelled = true;
-            GenerateAsync(false); //calling with false will cancel the current running worker
+            GenerateAsync(false); //calling with false will cancel the algorithm
         };
     }, [questions]);
 
@@ -193,24 +212,6 @@ export default function Scene() {
         }
     }
 
-    //memory 1: which question the player clicked. Null means none yet.
-    const [selected, setSelected] = useState(null);
-
-    //memory 2: the text the player typed in answer box
-    const [answer, setAnswer] = useState("");
-
-
-    // Look through the list and grab the question that was clicked.
-    // .find() returns the first item where the test is true.
-    // If nothing is selected, it returns undefined (meaning "nothing").
-    const selectedQuestion = questions.find((q) => q.number === selected);
-
-    // memory 3: the result message. "" = nothing yet, "correct", or "wrong"
-    const [feedback, setFeedback] = useState("");
-
-    // memory 4: the numbers of the questions answered correctly, like [1, 4, 7]
-    const [answered, setAnswered] = useState(() => readSavedAnswers(state?.puzzleId, questions.length));
-    const [progressChanged, setProgressChanged] = useState(false);
     useEffect(() => {
         if (!progressChanged || !state?.puzzleId || questions.length === 0) return;
         try {
@@ -281,9 +282,13 @@ export default function Scene() {
     }
     // ---- end of the game logic connection ----
 
+    // Updates whenever the puzzle changes. Does a few things:
     // Updates the "currentCoM" ref based on the "voxels", and "cubeTilt" according to that.
     // Only voxels that were answered will contribute weight to the calculation.
+    // In addition, it will find the next best question to answer, which will be used to judge CoM balancing.
     useEffect(() => {
+
+        //calculate CoM of the current puzzle state
         let sx, sy, sz, c;
         sx = sy = sz = c = 0.;
         voxels.Voxels.map((v) => {
@@ -294,21 +299,52 @@ export default function Scene() {
                 sz += v[2];
             }
         });
-        console.log(`CoM counted ${c}`);
         const hs = voxels.Size / 2.;
         currentCoM.current = c === 0. ? [0., 0., 0.] : [sx / c - hs, sy / c - hs, sz / c - hs];
+        currentFilledVoxels.current = c;
 
-        //TODO: for testing purposes, print out the CoM offset in the console
-        //const CoM1 = currentCoM.current;
-        //const CoM2 = voxels.CoM;
-        //const delta = [CoM1[0] - CoM2[0], CoM1[1] - CoM2[1], CoM1[2] - CoM2[2]];
+        //figure out what is the next best question word to answer
+        let candidateCoMDist = Infinity;
+        let candidateWord = undefined;
+        for (const [word, wv] of Object.entries(voxels.Words)) {
+            let emptyVoxelsCount = 0; //count how many of this word's voxels are empty in the puzzle (not answered)
+            let wsx, wsy, wsz; //CoM of this word's unanswered voxels
+            wsx = wsy = wsz = 0.;
+            wv.forEach(v => {
+                const vi = voxelToIndexMap.current.get(`${v[0]}, ${v[1]}, ${v[2]}`);
+                const voxel = voxels.Voxels[vi] ?? undefined;
+                if (voxel && voxel[3] == '?') {
+                    emptyVoxelsCount += 1;
+                    wsx += voxel[0];
+                    wsy += voxel[1];
+                    wsz += voxel[2];
+                }
+            })
+            if (emptyVoxelsCount > 0) { //ignore words that are already fully answered
+                const nextC = c + emptyVoxelsCount;
+                const nextCoM = [(sx + wsx) / nextC - hs, (sy + wsy) / nextC - hs, (sz + wsz) / nextC - hs];
+                const dist = (nextCoM[0]**2 + nextCoM[1]**2 + nextCoM[2]**2) ** 0.5;
+                if (dist < candidateCoMDist) {
+                    candidateCoMDist = dist;
+                    candidateWord = word;
+                }
+            }
+        };
+
+        let candidateQuestion = undefined;
+        for (const [i, v] of questions.entries()) {
+            if (v?.answer?.toUpperCase() === candidateWord?.toUpperCase()) {
+                candidateQuestion = i;
+                break;
+            };
+        }
+        if (candidateQuestion != undefined) {
+            console.log(`Next best question to answer: #${candidateQuestion + 1} (${candidateCoMDist})`);
+        }
+
         const delta = currentCoM.current;
-        const distSq = delta[0] ** 2 + delta[1] ** 2 + delta[2] ** 2;
-        const dist = distSq ** 0.5;
-        //const score = dist * answered.length;
-        console.log(`CoM delta: ${delta}, score: ${dist}`);
         setCubeTilt(delta);
-    }, [voxels]);
+    }, [questions, voxels]);
 
     if (!questions.length) {
         return (

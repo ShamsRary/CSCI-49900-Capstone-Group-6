@@ -104,8 +104,10 @@ export default function Voxels({ voxels, clicked, tilt }) {
     const target = useMemo(() => {
         const off = new THREE.Vector3(tilt[0], tilt[1], tilt[2]);
         const q = new THREE.Quaternion();
-        if (off.lengthSq() > 1e-12) {
-            q.setFromUnitVectors(off.clone().normalize(), DOWN)   // "heavy side down"
+        const axis = new THREE.Vector3().crossVectors(off, DOWN);
+        if (axis.lengthSq() > 1e-12) {
+            q.setFromAxisAngle(axis.normalize(), Math.min(0.17, off.length()))
+            //q.setFromUnitVectors(off.clone().normalize(), DOWN)   // "heavy side down"
         }
         return q;
     }, [tilt]);
