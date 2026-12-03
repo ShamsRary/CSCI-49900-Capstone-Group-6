@@ -20,6 +20,7 @@ export function useGameLogic(page) {
   const readyRef = useRef(false);
   const mirrored = useRef(new Set());      // question numbers the game has as solved
   const layoutSig = useRef("");            // the layout the game was last given
+  const appliedSig = useRef("");           // the layout the newest snapshot belongs to
   const pending = useRef(0);               // syncs still running (the snapshot may be out of date)
   const chain = useRef(Promise.resolve()); // keeps the calls to the game in order
 
@@ -37,11 +38,12 @@ export function useGameLogic(page) {
     return next;
   }, []);
 
-  const refreshNow = useCallback(async () => {
-    const snap = await GetSnapshot();
-    const sum = await GetSummary();
-    setSnapshot(snap);
-    setSummary(sum);
+  const refreshNow = useCallback(async (forLayout) => {
+  const snap = await GetSnapshot();
+  const sum = await GetSummary();
+  if (forLayout !== undefined) appliedSig.current = forLayout;
+  setSnapshot(snap);
+  setSummary(sum);
   }, []);
 
   const reportError = useCallback((problem) => {
@@ -53,6 +55,7 @@ export function useGameLogic(page) {
     let cancelled = false;
     mirrored.current = new Set();
     layoutSig.current = "";
+    appliedSig.current = "";
     StartGame(gamePairs(questions))
       .then(async () => {
         if (cancelled) return;
@@ -73,11 +76,12 @@ export function useGameLogic(page) {
     if (!sig || sig === layoutSig.current) return;
     const pageBuiltNewCube = layoutSig.current !== "";   // a layout was already set, so the page made a new cube on its own
     layoutSig.current = sig;
+    appliedSig.current = "";
     if (pageBuiltNewCube) mirrored.current = new Set();  // the game starts a new round, so nothing is solved yet
     enqueue(async () => {
       if (pageBuiltNewCube) await Regenerate(undefined, undefined, latest.current.intersectionBias);
       await SetLayout(words);
-      await refreshNow();
+      await refreshNow(sig);
     }).catch(reportError);
   }, [ready, words, enqueue, refreshNow, reportError]);
 
@@ -119,6 +123,7 @@ export function useGameLogic(page) {
   // 5. Show letters the game says are revealed (letter hints, solved words, crossings) on the cube
   useEffect(() => {
     if (!snapshot || pending.current > 0 || !voxels?.Voxels) return;
+    if (layoutSignature(voxels.Words) !== appliedSig.current) return;   // the snapshot is from another cube
     const { questions: qs, voxelIndexOf, setVoxels } = latest.current;
     const isHidden = (key) => {
       const i = voxelIndexOf(key);
