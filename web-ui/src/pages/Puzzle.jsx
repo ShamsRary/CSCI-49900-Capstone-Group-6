@@ -6,6 +6,7 @@ import { Link, useLocation } from "react-router-dom";
 import Voxels from "../components/Voxels"
 import { GenerateAsync } from "../components/AlgorInterface.js"
 import { useGameLogic } from "../components/useGameLogic.js"  
+import GameResults from "../components/GameResults.jsx"
 // Keep the original sample puzzle available for the class demonstration at /puzzle.
 const sampleQuestions = [
     { question: "What is the capital of France?", answer: "Paris" },
@@ -275,7 +276,8 @@ export default function Scene() {
     // words from the questions the player struggled with, then the new cube is generated and loaded.
     // If the game logic is not available (for example it could not start), fall back to the page's own version.
     const regenerating = isRegenerating || gameLogic.busy;
-
+    // Once the round is over (ended early, or every question done) the page is view-only until a new cube is made.
+    const roundOver = gameLogic.snapshot?.status === "finished";
     function onRegenerateClick() {
         if (gameLogic.ready) gameLogic.regenerate();
         else regeneratePuzzle();
@@ -576,13 +578,13 @@ export default function Scene() {
             </div>
 
             <div className="topbar-card hint-card">
-                <button className="btn-hint" onClick={showHint} disabled={answered.length === questions.length}>
+                <button className="btn-hint"  onClick={showHint} disabled={answered.length === questions.length || roundOver}>
                     Hint
                 </button>
                 <button
                     className="btn-hint"
                     onClick={revealLetter}
-                    disabled={!selectedQuestion || alreadyAnswered || !gameLogic.ready || gameLogic.busy}
+                    disabled={!selectedQuestion || alreadyAnswered || !gameLogic.ready || gameLogic.busy || roundOver}
                     title={!gameLogic.ready ? "Needs the game logic to be running" : "Pick a question first. Each click shows one more letter."}
                 >
                     Reveal letter
@@ -590,7 +592,7 @@ export default function Scene() {
                 <button
                     className="btn-hint"
                     onClick={showAnswer}
-                    disabled={!selectedQuestion || alreadyAnswered || !gameLogic.ready || gameLogic.busy}
+                    disabled={!selectedQuestion || alreadyAnswered || !gameLogic.ready || gameLogic.busy || roundOver}
                     title={!gameLogic.ready ? "Needs the game logic to be running" : "Pick a question first. This shows its answer and counts as a give-up."}
                 >
                     Show answer
@@ -617,14 +619,14 @@ export default function Scene() {
                 <div className="puzzle-side">
                     <div className="card undo-redo-bar">
                         <div className="undo-redo-controls">
-                            <button className="btn-hint" onClick={undoMove} disabled={!canUndo}>Undo</button>
-                            <button className="btn-hint" onClick={redoMove} disabled={!canRedo}>Redo</button>
+                            <button className="btn-hint" onClick={undoMove} disabled={!canUndo || roundOver}>Undo</button>
+                            <button className="btn-hint" onClick={redoMove} disabled={!canRedo || roundOver}>Redo</button>
                         </div>
 
                         <button className="btn-hint" type="button" onClick={() => setShowRegenerateConfirm(true)}>
                             Regenerate
                         </button>
-                        
+                        <GameResults gameLogic={gameLogic} />
                     </div>
                     
                     <div className="card questions-card">
@@ -650,7 +652,7 @@ export default function Scene() {
                     {/* answer  */}
                     {/* The && means: only draw this card if selectedQuestion has something in it.
                         With nothing selected it's undefined, so the card stays hidden. */}
-                    {selectedQuestion && !alreadyAnswered && (
+                    {selectedQuestion && !alreadyAnswered && !roundOver && (
                         <div className="card">
                             <h2>Your Answer</h2>
                             <p>{selectedQuestion.number}. {selectedQuestion.question}</p>

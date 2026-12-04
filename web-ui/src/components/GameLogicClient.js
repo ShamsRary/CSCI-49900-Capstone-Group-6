@@ -18,6 +18,7 @@ export const UseHint = (index) => run({type: "hint", index});
 export const RevealAnswer = (index) => run({type: "reveal", index});
 export const GetSnapshot = () => run({type: "snapshot"});
 export const GetSummary = () => run({type: "summary"});
+export const GetResult = () => run({type: "result"});
 export const Unsolve = (index) => run({type: "unsolve", index});
 export const GetPriority = (limit) => run({type: "priority", limit});
 export const EndGame = () => run({type: "end"});

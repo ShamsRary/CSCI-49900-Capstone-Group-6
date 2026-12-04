@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { GenerateAsync } from "./AlgorInterface.js";
 import {
-  GetSnapshot, GetSummary, Regenerate, RevealAnswer, SetLayout, StartGame, SubmitAnswer, Unsolve, UseHint,
+  EndGame, GetResult, GetSnapshot, GetSummary, Regenerate, RevealAnswer, SetLayout, StartGame, SubmitAnswer, Unsolve, UseHint,
 } from "./GameLogicClient.js";
 import { diffAnswered, gamePairs, isWrongGuess, layoutSignature, letterUpdates } from "./gameLogicHelpers.js";
 
@@ -20,7 +20,7 @@ export function useGameLogic(page) {
   const readyRef = useRef(false);
   const mirrored = useRef(new Set());      // question numbers the game has as solved
   const layoutSig = useRef("");            // the layout the game was last given
-  const appliedSig = useRef("");           // the layout the newest snapshot belongs to
+  const appliedSig = useRef("");           // the layout the newest snapshot belongs to (empty while a new cube is still being set up)
   const pending = useRef(0);               // syncs still running (the snapshot may be out of date)
   const chain = useRef(Promise.resolve()); // keeps the calls to the game in order
 
@@ -39,11 +39,11 @@ export function useGameLogic(page) {
   }, []);
 
   const refreshNow = useCallback(async (forLayout) => {
-  const snap = await GetSnapshot();
-  const sum = await GetSummary();
-  if (forLayout !== undefined) appliedSig.current = forLayout;
-  setSnapshot(snap);
-  setSummary(sum);
+    const snap = await GetSnapshot();
+    const sum = await GetSummary();
+    if (forLayout !== undefined) appliedSig.current = forLayout;
+    setSnapshot(snap);
+    setSummary(sum);
   }, []);
 
   const reportError = useCallback((problem) => {
@@ -76,12 +76,12 @@ export function useGameLogic(page) {
     if (!sig || sig === layoutSig.current) return;
     const pageBuiltNewCube = layoutSig.current !== "";   // a layout was already set, so the page made a new cube on its own
     layoutSig.current = sig;
-    appliedSig.current = "";
+    appliedSig.current = "";                             // the snapshot on hand is for the old cube, so don't use it on this one
     if (pageBuiltNewCube) mirrored.current = new Set();  // the game starts a new round, so nothing is solved yet
     enqueue(async () => {
       if (pageBuiltNewCube) await Regenerate(undefined, undefined, latest.current.intersectionBias);
       await SetLayout(words);
-      await refreshNow(sig);
+      await refreshNow(sig);                             // from here on the snapshot matches this cube
     }).catch(reportError);
   }, [ready, words, enqueue, refreshNow, reportError]);
 
@@ -159,6 +159,16 @@ export function useGameLogic(page) {
     return result.answer;
   }), [enqueue, refreshNow]);
 
+  // The stats for the current round (time, accuracy, wrong guesses, letter hints, answers shown).
+  const getResult = useCallback(() => enqueue(() => GetResult()), [enqueue]);
+
+  // The player ends the round early. The clock stops, and the stats come back.
+  const endGame = useCallback(() => enqueue(async () => {
+    await EndGame();
+    await refreshNow();
+    return GetResult();
+  }), [enqueue, refreshNow]);
+
   // New cube: the game picks the priority words from what the player struggled with.
   const regenerate = useCallback(() => enqueue(async () => {
     setBusy(true);
@@ -178,5 +188,5 @@ export function useGameLogic(page) {
     }
   }).catch(reportError), [enqueue, refreshNow, reportError]);
 
-  return { ready, busy, error, snapshot, summary, letterHint, giveUp, regenerate };
+  return { ready, busy, error, snapshot, summary, letterHint, giveUp, regenerate, getResult, endGame };
 }

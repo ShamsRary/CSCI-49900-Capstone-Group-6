@@ -37,6 +37,7 @@ GAME.start()
   if (type === "reveal") return toJs(await py.runPythonAsync(`GAME.reveal(IDX)`));
   if (type === "snapshot") return toJs(await py.runPythonAsync(`GAME.snapshot()`));
   if (type === "summary") return toJs(await py.runPythonAsync(`GAME.behavior_summary()`));
+  if (type === "result") return toJs(await py.runPythonAsync(`GAME.final_result()`));
   if (type === "end") {
     await py.runPythonAsync(`GAME.end()`);
     return toJs(await py.runPythonAsync(`GAME.snapshot()`));

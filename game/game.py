@@ -1,4 +1,5 @@
 import random
+import time
 
 from game.hints import get_hint, get_pattern
 from game.layout import (DEFAULT_INTERSECTION_BIAS, build_generator_input,
@@ -25,7 +26,7 @@ def check_answer(question, guess):
 
 class Game:
     """One round of the game. Expects questions that went through validate_questions."""
-    def __init__(self, questions, rng=None):
+    def __init__(self, questions, rng=None, clock=None):
         if not questions:
             raise ValueError("A game needs at least one question")
         self.questions = questions
@@ -46,16 +47,29 @@ class Game:
         self.intersection_bias = DEFAULT_INTERSECTION_BIAS   # the setting used for the current cube
         self.rng = rng or random.Random()
         self.last_priority = []  # the priority questions used for the current cube
+        # Round stats for the end-of-game screen: cleared when the cube is regenerated
+        self.clock = clock or time.monotonic   # seconds; tests pass a fake clock
+        self.round_start = None                # set when the layout is set (building the cube is not the player's time)
+        self.round_end = None                  # set when the round finishes
+        self.round_wrong = [0] * len(questions)
+        self.round_hint_clicks = [0] * len(questions)
+        self.round_shown = [False] * len(questions)   # the answer was shown this round (an undo does not clear this)
 
     def start(self):
         if self.status != NOT_STARTED:
             raise ValueError("Game has already started")
         self.status = PLAYING
+        self.round_start = self.clock()
 
     def end(self):
         if self.status != PLAYING:
             raise ValueError("Game is not in progress")
+        self._finish()
+
+    def _finish(self):
         self.status = FINISHED
+        if self.round_end is None:
+            self.round_end = self.clock()
 
     def unsolved(self):
         return [i for i, done in enumerate(self.solved) if not done]
@@ -77,6 +91,7 @@ class Game:
         for i in range(len(self.questions)):
             if self.solved[i]:
                 self.revealed.update(self.cells[i])
+        self.round_start = self.clock()   # the round's clock starts when the cube is ready
 
     def _show_word(self, index):
         if self.cells is not None:
@@ -101,9 +116,10 @@ class Game:
             self.solved[index] = True
             self._show_word(index)
             if all(self.solved):
-                self.status = FINISHED
+                self._finish()
         else:
             self.wrong_attempts[index] += 1
+            self.round_wrong[index] += 1
 
         return {"correct": correct, "finished": self.status == FINISHED}
 
@@ -121,12 +137,14 @@ class Game:
                 self.round_hints[index] += 1
                 self.hints_used[index] += 1
                 self.round_letters[index] += 1
+                self.round_hint_clicks[index] += 1
                 if self.round_hints[index] == len(answer):
                     self._reveal_by_letters(index)
             return get_hint(answer, self.round_hints[index])
 
         for pos in self.cells[index]:
             if pos not in self.revealed:
+                self.round_hint_clicks[index] += 1
                 if all(other in self.revealed or other == pos for other in self.cells[index]):
                     # this was the last hidden letter, so the whole word is now revealed
                     self._reveal_by_letters(index)
@@ -147,9 +165,10 @@ class Game:
         self.solved[index] = True
         self.given_up[index] = True
         self.give_ups[index] += 1
+        self.round_shown[index] = True
         self._show_word(index)
         if all(self.solved):
-            self.status = FINISHED
+            self._finish()
 
     def reveal(self, index):
         """Show the answer (give up on this question). It counts as solved, but not as earned."""
@@ -161,9 +180,10 @@ class Game:
         self.solved[index] = True
         self.given_up[index] = True
         self.give_ups[index] += 1
+        self.round_shown[index] = True
         self._show_word(index)
         if all(self.solved):
-            self.status = FINISHED
+            self._finish()
         return {"answer": self.questions[index]["answer"], "finished": self.status == FINISHED}
 
     def unsolve(self, index):
@@ -176,6 +196,7 @@ class Game:
         self.solved[index] = False
         self.given_up[index] = False
         self.status = PLAYING
+        self.round_end = None   # the round is running again, so the clock runs again
         self._recompute_revealed()
 
     def _recompute_revealed(self):
@@ -222,6 +243,11 @@ class Game:
         self.given_up = [False] * count
         self.round_hints = [0] * count
         self.round_letters = [0] * count
+        self.round_wrong = [0] * count
+        self.round_hint_clicks = [0] * count
+        self.round_shown = [False] * count
+        self.round_start = None
+        self.round_end = None
         self.revealed = set()
         self.hint_cells = set()
         self.cells = None
@@ -277,6 +303,47 @@ class Game:
                 for i in range(len(self.questions))
             ],
             "ranking": self.struggle_ranking(),
+        }
+
+    def _elapsed_ms(self):
+        if self.round_start is None:
+            return 0
+        end = self.round_end if self.round_end is not None else self.clock()
+        return max(0, int(round((end - self.round_start) * 1000)))
+
+    def final_result(self):
+        """The stats for the current round, as plain data (numbers, booleans, no objects).
+
+        Meant for the end-of-game screen, and shaped so a database can take the values as they are:
+          time_ms           the round's time in milliseconds (the unit of Answer_Attempts.time_ms)
+          wrong_guesses     wrong answers this round (User_Behavior_Stats.times_wrong counts these)
+          clean_answers     questions solved with no wrong guess, letter hint or shown answer
+          total_questions   how many questions the round has
+          accuracy_percent  clean_answers out of total_questions, as a whole percent
+          letter_hints      letters revealed with hints this round
+          answers_shown     questions whose answer was shown (give up, or every letter revealed)
+          unanswered        questions still open (more than 0 when the round was ended early)
+          completed         True when every question is done
+        Works at any time after the game starts. The clock stops when the round finishes.
+        """
+        total = len(self.questions)
+        clean = sum(
+            1 for i in range(total)
+            if self.solved[i] and not self.round_shown[i]
+            and self.round_wrong[i] == 0 and self.round_hint_clicks[i] == 0
+        )
+        solved = sum(self.solved)
+        return {
+            "round": self.round,
+            "completed": solved == total,
+            "time_ms": self._elapsed_ms(),
+            "total_questions": total,
+            "clean_answers": clean,
+            "accuracy_percent": int(100 * clean / total + 0.5),
+            "wrong_guesses": sum(self.round_wrong),
+            "letter_hints": sum(self.round_hint_clicks),
+            "answers_shown": sum(self.round_shown),
+            "unanswered": total - solved,
         }
 
     def snapshot(self):
