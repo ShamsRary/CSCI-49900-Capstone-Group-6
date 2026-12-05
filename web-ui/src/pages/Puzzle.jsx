@@ -109,6 +109,9 @@ export default function Scene() {
     // If nothing is selected, it returns undefined (meaning "nothing").
     const selectedQuestion = questions.find((q) => q.number === selected);
 
+    const selectedRef = useRef(selected);   // the question being looked at right now (for buttons that answer after a delay)
+    useEffect(() => { selectedRef.current = selected; }, [selected]);
+
     // memory 3: the result message. "" = nothing yet, "correct", or "wrong"
     const [feedback, setFeedback] = useState("");
 
@@ -408,6 +411,7 @@ export default function Scene() {
     function checkAnswer() {
         if(clean(answer) === clean(selectedQuestion.answer)) {
             setFeedback("correct");
+            setHint("");
 
             // save this question as answered, unless it's already in the list
             if (!answered.includes(selectedQuestion.number)) {
@@ -453,6 +457,14 @@ export default function Scene() {
         setFeedback("");
         setCanUndo(undoStack.current.length > 0);
         setCanRedo(true);
+        // Show the question that was just undone, with its answer ready in the box, and clear the old hint text.
+        const undone = answered.find((number) => !previous.answered.includes(number));
+        if (undone !== undefined) {
+            chooseQuestion(undone);
+            setAnswer(questions[undone - 1].answer);
+        } else {
+            setHint("");
+        }
     }
 
     function redoMove() {
@@ -466,6 +478,10 @@ export default function Scene() {
         setFeedback("");
         setCanUndo(true);
         setCanRedo(redoStack.current.length > 0);
+        // Show the question that was just redone, and clear the old hint text.
+        const redone = next.answered.find((number) => !answered.includes(number));
+        if (redone !== undefined) chooseQuestion(redone);
+        else setHint("");
     }
 
 
@@ -490,10 +506,10 @@ export default function Scene() {
         if (!gameLogic.ready || gameLogic.busy) return;
         const number = selectedQuestion.number;
         const before = { answered, voxels: structuredClone(voxels) };   // for Undo, if this click reveals the whole word
-        try {
+                try {
             const pattern = await gameLogic.letterHint(number);
             if (pattern.includes("_")) {
-                setHint("Q" + number + ": " + pattern);
+                if (selectedRef.current === number) setHint("Q" + number + ": " + pattern);
                 return;
             }
             undoStack.current.push(before);
@@ -503,9 +519,9 @@ export default function Scene() {
             setAnswered((current) => (current.includes(number) ? current : [...current, number]));
             setProgressChanged(true);
             setFeedback("");
-            setHint("Answer: " + selectedQuestion.answer);
+            if (selectedRef.current === number) setHint("Answer: " + selectedQuestion.answer);
         } catch (problem) {
-            setHint(problem.message);
+            if (selectedRef.current === number) setHint(problem.message);
         }
     }
 
@@ -516,7 +532,7 @@ export default function Scene() {
         if (!selectedQuestion || answered.includes(selectedQuestion.number)) return;
         if (!gameLogic.ready || gameLogic.busy) return;
         const number = selectedQuestion.number;
-        try {
+                try {
             // save the page's state first so Undo can take this back
             undoStack.current.push({ answered, voxels: structuredClone(voxels) });
             redoStack.current = [];
@@ -526,10 +542,10 @@ export default function Scene() {
             setAnswered((current) => (current.includes(number) ? current : [...current, number]));
             setProgressChanged(true);
             setFeedback("");
-            setHint("Answer: " + revealedAnswer);
+            if (selectedRef.current === number) setHint("Answer: " + revealedAnswer);
         } catch (problem) {
             undoStack.current.pop();   // nothing was revealed, so there is nothing to undo
-            setHint(problem.message);
+            if (selectedRef.current === number) setHint(problem.message);
         }
     }
 
@@ -598,7 +614,7 @@ export default function Scene() {
                     Show answer
                 </button>
 
-                {hint && <p className="hint-text">{hint}</p>}
+                {hint && !roundOver && <p className="hint-text">{hint}</p>}
             </div>
             </div>
 
