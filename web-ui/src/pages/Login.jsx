@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
 
-function Login() {
+function Login({ onLogin }) {
 
     // memory 1: which tab is showing, "login" or "signup"
     const [mode, setMode] = useState("login");
@@ -54,6 +54,7 @@ function Login() {
         // Backend not connected yet, so just report success for now.
         // Don't log the password, even while testing.
         console.log("Ready to send to backend:", { mode, email });
+        if (mode === "login") onLogin();
         setMessage(mode === "login" ? "Logged in! (backend coming soon)" : "Account created! (backend coming soon)");
     }
 

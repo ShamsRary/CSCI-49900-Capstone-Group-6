@@ -88,20 +88,25 @@ export default function GameResults({ gameLogic, onResult }) {
                         role="dialog"
                         aria-modal="true"
                         aria-labelledby="results-title"
-                        style={{ width: "min(100%, 320px)", padding: "18px 20px", position: "relative" }}
+                        style={{ width: "min(100%, 560px)", padding: "32px 36px", position: "relative" }}
                     >
                         <button
                             type="button"
                             aria-label="Close"
                             onClick={() => setOpen(false)}
-                            style={{ position: "absolute", top: 8, right: 12, background: "transparent", border: "none", color: "inherit", fontSize: "1.5rem", lineHeight: 1, cursor: "pointer" }}
+                            style={{ position: "absolute", top: 10, right: 16, background: "transparent", border: "none", color: "inherit", fontSize: "1.8rem", lineHeight: 1, cursor: "pointer" }}
                         >
                             &times;
                         </button>
-                        <h2 id="results-title" style={{ fontSize: "1.2rem", margin: "0 0 14px" }}>
-                            {result.completed ? "Round Stats" : "Round Stats"}
+                        <h2 id="results-title" style={{ fontSize: "1.7rem", margin: "0 0 22px" }}>
+                            {result.completed ? "Puzzle Complete!" : "Round Stats"}
                         </h2>
-                        <dl style={{ display: "grid", gridTemplateColumns: "auto auto", gap: "8px 16px", margin: 0, textAlign: "left" }}>
+                        {result.completed && (
+                            <p style={{ margin: "-8px 0 22px", fontSize: "1.1rem" }}>
+                                You solved every question. Great job!
+                            </p>
+                        )}
+                        <dl style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) auto", gap: "14px 24px", margin: 0, textAlign: "left", fontSize: "1.15rem" }}>
                             <dt style={labelStyle}>Solve Time</dt>
                             <dd style={valueStyle}>{formatTime(result.time_ms)}</dd>
                             <dt style={labelStyle}>Accuracy</dt>

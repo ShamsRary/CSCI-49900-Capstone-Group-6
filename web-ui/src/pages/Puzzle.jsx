@@ -588,7 +588,7 @@ export default function Scene() {
                     {answered.length}
                 </text>
             </svg>
-                <p className="progress-text">{answered.length} of {questions.length} questions answered</p>
+                <p className="progress-text">{answered.length} of {questions.length} answered</p>
                 </div>
 
             </div>
@@ -639,10 +639,12 @@ export default function Scene() {
                             <button className="btn-hint" onClick={redoMove} disabled={!canRedo || roundOver}>Redo</button>
                         </div>
 
-                        <button className="btn-hint" type="button" onClick={() => setShowRegenerateConfirm(true)}>
-                            Regenerate
-                        </button>
-                        <GameResults gameLogic={gameLogic} />
+                        <div className="puzzle-round-actions">
+                            <button className="btn-hint" type="button" onClick={() => setShowRegenerateConfirm(true)}>
+                                Regenerate
+                            </button>
+                            <GameResults gameLogic={gameLogic} />
+                        </div>
                     </div>
                     
                     <div className="card questions-card">

@@ -1,4 +1,5 @@
 import { BrowserRouter, Routes, Route, Link, NavLink } from 'react-router-dom'
+import { useState } from 'react'
 import Home from './pages/Home'
 import Library from './pages/Library'
 import Login from './pages/Login'
@@ -8,6 +9,10 @@ import logo from './assets/cube.png'
 
 
 function App() {
+  // Temporary frontend-only auth state until the backend is connected.
+  // Temporary frontend-only auth state until the backend is connected.
+  const [isLoggedIn, setIsLoggedIn] = useState(false)
+
   return (
     <BrowserRouter>  {/*//this component wraps the entire application and enables routing functionality */}
       <header className="site-header">
@@ -24,7 +29,13 @@ function App() {
             <NavLink to="/library">Collection</NavLink>
           </div>
 
-          <Link className="nav-account" to="/login">Sign in</Link>
+          {isLoggedIn ? (
+            <button className="nav-account nav-account-logout" type="button" onClick={() => setIsLoggedIn(false)}>
+              Log Out
+            </button>
+          ) : (
+            <Link className="nav-account" to="/login">Sign Up</Link>
+          )}
         </nav>
       </header>
 
@@ -34,7 +45,7 @@ function App() {
         
         <Route path="/" element={<Home />} />
         <Route path="/library" element={<Library />} /> {/*//if the url matches /library, the Library component will be rendered */}
-        <Route path="/login" element={<Login />} />
+        <Route path="/login" element={<Login onLogin={() => setIsLoggedIn(false)} />} />
         <Route path="/puzzle" element={<Puzzle />} />
         <Route path="/create" element={<Create />} />
       </Routes>

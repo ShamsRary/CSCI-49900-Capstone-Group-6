@@ -87,7 +87,32 @@ body {
 
 .site-nav .nav-account:hover { color: #fff; background: rgba(72, 223, 189, 0.1); border-color: #48dfbd; }
 
-@media (max-width: 620px) {
+.site-nav button.nav-account {
+  font: inherit;
+  cursor: pointer;
+}
+
+.site-nav .nav-account-logout {
+  color: #ff6b6b;
+  border-color: rgba(255, 107, 107, 0.75);
+}
+
+.site-nav .nav-account-logout:hover {
+  color: #fff;
+  background: rgba(255, 107, 107, 0.16);
+  border-color: #ff6b6b;
+}
+
+@media (max-width: 1050px) {
+  .site-nav { gap: 12px; padding-right: 18px; padding-left: 18px; }
+  .site-nav .brand { font-size: 1rem; transform: none; }
+  .brand img { width: 30px; height: 30px; }
+  .site-nav .nav-links { gap: 2px; }
+  .site-nav .nav-links a { padding: 8px 9px; font-size: 0.95rem; }
+  .site-nav .nav-account { padding: 8px 10px; font-size: 0.95rem; }
+}
+
+@media (max-width: 760px) {
   .site-nav { min-height: 66px; padding: 10px 16px; gap: 10px; flex-wrap: wrap; }
   .site-nav .brand { margin-right: auto; transform: none; }
   .nav-links { order: 3; width: 100%; justify-content: center; border-top: 1px solid rgba(142, 162, 199, 0.16); padding-top: 8px; }
@@ -451,13 +476,26 @@ input:focus {
 .undo-redo-controls {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 16px;
+  min-width: 0;
+}
+
+.puzzle-round-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-left: auto;
+  min-width: 0;
 }
 
 .undo-redo-bar {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  flex-wrap: wrap;
   gap: 12px;
 }
 
@@ -612,6 +650,10 @@ input:focus {
 
   .progress-summary {
     flex: 1 1 190px;
+  }
+
+  .undo-redo-bar > * {
+    min-width: 0;
   }
 }
 
