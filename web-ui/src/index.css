@@ -921,6 +921,15 @@ input:focus {
   border-radius: 8px;
   font: inherit;
   font-weight: 600;
+  cursor: pointer;
+  transition: color 150ms ease, background-color 150ms ease, box-shadow 150ms ease;
+}
+
+.btn-replay:not(:disabled):hover,
+.btn-replay:not(:disabled):focus-visible {
+  color: #071a1a;
+  background: #72ecd0;
+  box-shadow: 0 0 14px rgba(72, 223, 189, 0.55);
 }
 
 .btn-replay:disabled {
