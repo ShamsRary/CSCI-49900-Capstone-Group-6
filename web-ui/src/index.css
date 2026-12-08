@@ -322,14 +322,31 @@ input:focus {
 
 /* ===== Puzzle page ===== */
 
+/* Keep the game controls in the viewport; only the long question list scrolls. */
+.puzzle-page {
+  height: calc(100dvh - 76px);
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.puzzle-page > h1 {
+  flex: 0 0 auto;
+  margin: 12px 0;
+  font-size: clamp(1.8rem, 3.2vw, 3rem);
+}
+
 /* Two equal halves: cube on the left, questions and answer box on the right */
 .puzzle-layout {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  grid-template-rows: minmax(0, 1fr);  
+  grid-template-rows: minmax(0, 1fr);
   gap: 16px;
-  padding: 10px 20px 20px;
-  height: calc(100vh - 130px); 
+  padding: 10px 20px 16px;
+  flex: 1 1 auto;
+  height: auto;
+  min-height: 0;
 }
 
 /* Left half: the cube */
@@ -348,6 +365,7 @@ input:focus {
   gap: 16px;
   min-width: 0;
   min-height: 0;
+  overflow: hidden;
 }
 
 .puzzle-side .card {
@@ -415,8 +433,13 @@ input:focus {
 }
 
 .puzzle-side .questions-card {
-  max-height: 90vh;   /* never taller than 90% of the screen */
-  overflow-y: auto;   /* scrollbar appears when there are more questions than fit */
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.puzzle-side > .card:not(.questions-card) {
+  flex: 0 0 auto;
 }
 
 /* Progress */
@@ -453,6 +476,26 @@ input:focus {
   color: #ff6b6b;
   font-weight: 600;
   margin: 10px 0 0;
+}
+
+@media (max-width: 800px) {
+  .puzzle-page {
+    height: auto;
+    min-height: calc(100dvh - 66px);
+    overflow: visible;
+  }
+
+  .puzzle-layout {
+    flex: 0 0 auto;
+  }
+
+  .puzzle-side {
+    overflow: visible;
+  }
+
+  .puzzle-side .questions-card {
+    max-height: 45vh;
+  }
 }
 
 /* Top row: two equal halves, same as the cube and the questions below */

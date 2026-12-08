@@ -600,7 +600,7 @@ export default function Scene() {
 
     return (
 
-        <section>
+        <section className="puzzle-page">
 
             {state?.title && <h1>{state.title}</h1>}
             {generationError && <p role="alert" className="feedback-wrong">Could not generate the puzzle: {generationError}</p>}
