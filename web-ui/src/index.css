@@ -898,6 +898,20 @@ input:focus {
   padding: 12px 18px;
 }
 
+.library-results-list {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 12px 24px;
+  margin: 20px 0;
+  text-align: left;
+}
+
+.library-results-list dd {
+  margin: 0;
+  font-weight: 600;
+  text-align: right;
+}
+
 .btn-replay {
   margin: 0;
   padding: 11px 16px;

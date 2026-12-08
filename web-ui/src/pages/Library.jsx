@@ -19,6 +19,7 @@ function Library() {
     const [puzzles, setPuzzles] = useState(readPuzzles);
     const [puzzleToDelete, setPuzzleToDelete] = useState(null);
     const [puzzleToReplay, setPuzzleToReplay] = useState(null);
+    const [puzzleToShowResults, setPuzzleToShowResults] = useState(null);
     const navigate = useNavigate();
 
     function deletePuzzle(id) {
@@ -34,7 +35,7 @@ function Library() {
         if (!puzzleToReplay) return;
         const puzzle = puzzleToReplay;
         const updatedPuzzles = puzzles.map((savedPuzzle) => savedPuzzle.id === puzzle.id
-            ? { ...savedPuzzle, completed: false, answeredQuestions: [] }
+            ? { ...savedPuzzle, completed: false, ended: false, lastResult: null, answeredQuestions: [] }
             : savedPuzzle);
         localStorage.setItem(STORAGE_KEY, JSON.stringify(updatedPuzzles));
         setPuzzles(updatedPuzzles);
@@ -46,6 +47,12 @@ function Library() {
                 questions: puzzle.questions,
             },
         });
+    }
+
+    function formatTime(ms) {
+        if (!Number.isFinite(ms)) return "—";
+        const seconds = Math.round(ms / 1000);
+        return `${String(Math.floor(seconds / 60)).padStart(2, "0")}:${String(seconds % 60).padStart(2, "0")}`;
     }
 
     return (
@@ -99,18 +106,19 @@ function Library() {
                 <div className="library-grid">
                     {/* if there are puzzles, show them in a grid */}
                     {/* goes through the list of puzzles and displays each one */}
-                    {puzzles.map((puzzle) => (
-
+                    {puzzles.map((puzzle) => {
+                        const canReplay = puzzle.completed === true || puzzle.ended === true;
+                        return (
                         <div className="card library-card" key={puzzle.id}>
                             
                             <div className="library-card-topline">
                                 <div className={"library-card-icon" + 
                                     // star is red if puzzle, incomplete, green if complete + replay button
-                                    (puzzle.completed === true ? " library-card-icon-complete" : " library-card-icon-incomplete")} 
-                                    role="img" aria-label={puzzle.completed === true ? "Puzzle complete" : "Puzzle incomplete"}>✦</div>
+                                    (canReplay ? " library-card-icon-complete" : " library-card-icon-incomplete")}
+                                    role="img" aria-label={canReplay ? "Puzzle ended" : "Puzzle incomplete"}>✦</div>
                                 
                                 {/* replay button */}
-                                {puzzle.completed === true && (
+                                {canReplay && (
                                     <button className="btn-replay" type="button" onClick={() => setPuzzleToReplay(puzzle)}>
                                         Replay
                                     </button>
@@ -135,28 +143,29 @@ function Library() {
 
 
                             <div className="library-card-actions">
-                            {/* play puzzle button */}
-                            <button className="btn library-play-button" 
+                            {/* Show results for ended puzzles, or let unfinished puzzles continue. */}
+                            {canReplay ? <button className="btn library-play-button" type="button"
+                                onClick={() => setPuzzleToShowResults(puzzle)}>
+                                Results
+                            </button> : <button className="btn library-play-button"
                                 onClick={() => navigate("/puzzle", { 
-                                // tells react router to open puzzle page and carry the title and questions pairs over
                                     state: {
                                     puzzleId: puzzle.id,
                                     title: puzzle.title, 
                                     questions: puzzle.questions,                       
                                 },                                
                             })}>  Play Puzzle 
-                            </button>
+                            </button>}
 
                             {/* delete puzzle button */}
                             <button className="btn-remove" 
                              onClick={() => setPuzzleToDelete(puzzle)}>  
                              Delete 
                             </button>
-                            </div>       
-
-
+                            </div>
                         </div>
-                    ))}
+                        );
+                    })}
                 </div>
             )}
 
@@ -188,6 +197,31 @@ function Library() {
                         <div className="confirm-actions">
                             <button className="btn-hint" onClick={() => setPuzzleToReplay(null)}>Cancel</button>
                             <button className="btn-replay" onClick={replayPuzzle}>Replay</button>
+                        </div>
+                    </div>
+                </div>
+            )}
+
+            {puzzleToShowResults && (
+                <div className="confirm-overlay" onClick={(event) => {
+                    if (event.target === event.currentTarget) setPuzzleToShowResults(null);
+                }}>
+                    <div className="confirm-dialog" role="dialog" aria-modal="true" aria-labelledby="library-results-title">
+                        <h2 id="library-results-title">{puzzleToShowResults.title} Results</h2>
+                        {puzzleToShowResults.lastResult ? (
+                            <>
+                                {puzzleToShowResults.lastResult.completed && <p>Puzzle complete!</p>}
+                                <dl className="library-results-list">
+                                    <dt>Solve Time</dt><dd>{formatTime(puzzleToShowResults.lastResult.time_ms)}</dd>
+                                    <dt>Accuracy</dt><dd>{puzzleToShowResults.lastResult.clean_answers} of {puzzleToShowResults.lastResult.total_questions} ({puzzleToShowResults.lastResult.accuracy_percent}%)</dd>
+                                    <dt>Wrong Answers</dt><dd>{puzzleToShowResults.lastResult.wrong_guesses}</dd>
+                                    <dt>Hints</dt><dd>{puzzleToShowResults.lastResult.letter_hints}</dd>
+                                    <dt>Reveals</dt><dd>{puzzleToShowResults.lastResult.answers_shown}</dd>
+                                </dl>
+                            </>
+                        ) : <p>No saved results are available for this round.</p>}
+                        <div className="confirm-actions">
+                            <button className="btn-hint" type="button" onClick={() => setPuzzleToShowResults(null)}>Close</button>
                         </div>
                     </div>
                 </div>

@@ -10,7 +10,7 @@ import logo from './assets/cube.png'
 
 function App() {
   // Temporary frontend-only auth state until the backend is connected.
-  // Temporary frontend-only auth state until the backend is connected.
+  //change true <-> false to simulate login/logout button
   const [isLoggedIn, setIsLoggedIn] = useState(false)
 
   return (

@@ -281,6 +281,17 @@ export default function Scene() {
     const regenerating = isRegenerating || gameLogic.busy;
     // Once the round is over (ended early, or every question done) the page is view-only until a new cube is made.
     const roundOver = gameLogic.snapshot?.status === "finished";
+    function saveEndedPuzzle(result) {
+        if (!state?.puzzleId) return;
+        try {
+            const saved = JSON.parse(localStorage.getItem("puzzles") ?? "[]");
+            localStorage.setItem("puzzles", JSON.stringify(saved.map((puzzle) => puzzle.id === state.puzzleId
+                ? { ...puzzle, ended: true, lastResult: result }
+                : puzzle)));
+        } catch {
+            // Keep the game playable if browser storage is unavailable.
+        }
+    }
     function onRegenerateClick() {
         if (gameLogic.ready) gameLogic.regenerate();
         else regeneratePuzzle();
@@ -643,7 +654,7 @@ export default function Scene() {
                             <button className="btn-hint" type="button" onClick={() => setShowRegenerateConfirm(true)}>
                                 Regenerate
                             </button>
-                            <GameResults gameLogic={gameLogic} />
+                            <GameResults gameLogic={gameLogic} onResult={saveEndedPuzzle} />
                         </div>
                     </div>
                     
