@@ -37,6 +37,14 @@ function readRoundState() {
     }
 }
 
+function getProgressStorageKey(userId, puzzleId) {
+    return `puzzle-progress:${userId ?? "guest"}:${puzzleId}`;
+}
+
+function findLocalPuzzleForDatabaseId(databaseId) {
+    return readGuestPuzzles().find((puzzle) => String(puzzle.dbPuzzleId) === String(databaseId));
+}
+
 function Library() {
     const [currentUser] = useState(getLoggedInUser);
     const [puzzles, setPuzzles] = useState(() => (getLoggedInUser() ? [] : readGuestPuzzles()));
@@ -88,6 +96,8 @@ function Library() {
         if (!puzzleToReplay) return;
         const puzzle = puzzleToReplay;
         const puzzleId = puzzle.id ?? puzzle.puzzle_id;
+        const localPuzzle = findLocalPuzzleForDatabaseId(puzzle.puzzle_id ?? puzzleId);
+        const progressPuzzleId = localPuzzle?.id ?? puzzleId;
         const updatedPuzzles = puzzles.map((savedPuzzle) =>
             (savedPuzzle.id ?? savedPuzzle.puzzle_id) === puzzleId
                 ? { ...savedPuzzle, completed: false, ended: false, lastResult: null, answeredQuestions: [] }
@@ -95,6 +105,7 @@ function Library() {
         );
         const updatedRoundState = { ...roundState, [String(puzzleId)]: { ended: false, lastResult: null } };
         localStorage.setItem(ROUND_STATE_KEY, JSON.stringify(updatedRoundState));
+        localStorage.setItem(getProgressStorageKey(currentUser?.id, progressPuzzleId), JSON.stringify([]));
         setRoundState(updatedRoundState);
         if (!currentUser) {
             localStorage.setItem(STORAGE_KEY, JSON.stringify(updatedPuzzles));
@@ -103,7 +114,7 @@ function Library() {
         setPuzzleToReplay(null);
         navigate("/puzzle", {
             state: {
-                puzzleId,
+                puzzleId: progressPuzzleId,
                 dbPuzzleId: puzzle.puzzle_id ?? null,
                 title: puzzle.title,
                 questions: puzzle.questions ?? [],
@@ -117,7 +128,7 @@ function Library() {
         if (directState) return directState;
 
         // Puzzles started from Create use a local ID before the API assigns its database ID.
-        const localPuzzle = readGuestPuzzles().find((saved) => String(saved.dbPuzzleId) === puzzleId);
+        const localPuzzle = findLocalPuzzleForDatabaseId(puzzleId);
         return localPuzzle ? roundState[String(localPuzzle.id)] ?? {} : {};
     }
 
@@ -181,6 +192,8 @@ function Library() {
                     {puzzles.map((puzzle) => {
                         const puzzleId = puzzle.id ?? puzzle.puzzle_id;
                         const questionCount = Array.isArray(puzzle.questions) ? puzzle.questions.length : 0;
+                        const localPuzzle = findLocalPuzzleForDatabaseId(puzzle.puzzle_id ?? puzzleId);
+                        const progressPuzzleId = localPuzzle?.id ?? puzzleId;
                         const savedRound = getSavedRoundState(puzzle);
                         const canReplay = puzzle.completed === true || puzzle.ended === true || savedRound.ended === true;
                         const result = savedRound.lastResult ?? puzzle.lastResult;
@@ -241,8 +254,8 @@ function Library() {
                                             onClick={() =>
                                                 navigate("/puzzle", {
                                                     state: {
-                                                        puzzleId,
-                                                        dbPuzzleId: puzzle.puzzle_id ?? null,
+                                                        puzzleId: progressPuzzleId,
+                                                        dbPuzzleId: puzzle.puzzle_id ?? puzzleId,
                                                         title: puzzle.title,
                                                         questions: puzzle.questions ?? [],
                                                     },

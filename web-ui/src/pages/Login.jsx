@@ -1,8 +1,9 @@
 import { useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { api } from "../api";
 
 function Login({ onLogin }) {
+    const navigate = useNavigate();
     const [mode, setMode] = useState("login");
     const [username, setUsername] = useState("");
     const [email, setEmail] = useState("");
@@ -64,7 +65,7 @@ function Login({ onLogin }) {
             }
 
             onLogin?.(session?.user ?? null);
-            setMessage(mode === "signup" ? "Account created and logged in!" : "Logged in!");
+            navigate("/library", { replace: true });
         } catch (err) {
             setError(err.message || "Authentication failed.");
         } finally {

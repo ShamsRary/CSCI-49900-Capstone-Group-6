@@ -36,9 +36,26 @@ const sampleQuestions = [
     { question: "What language is spoken in Brazil?", answer: "Portuguese" },
 ];
 
+function getProgressStorageKey(puzzleId) {
+    let userId = "guest";
+    try {
+        const user = JSON.parse(localStorage.getItem("user") ?? localStorage.getItem("currentUser") ?? "null");
+        userId = user?.id ?? user?.user_id ?? userId;
+    } catch {
+        // Keep guest progress isolated if the stored user data is invalid.
+    }
+    return `puzzle-progress:${userId}:${puzzleId}`;
+}
+
 function readSavedAnswers(puzzleId, questionCount) {
     if (!puzzleId) return [];
     try {
+        const progress = JSON.parse(localStorage.getItem(getProgressStorageKey(puzzleId)) ?? "null");
+        const savedAnswers = Array.isArray(progress) ? progress : progress?.answeredQuestions;
+        if (Array.isArray(savedAnswers)) {
+            return savedAnswers.filter((number) => Number.isInteger(number) && number >= 1 && number <= questionCount);
+        }
+
         const puzzles = JSON.parse(localStorage.getItem("puzzles") ?? "[]");
         const puzzle = puzzles.find((item) => item.id === puzzleId);
         if (Array.isArray(puzzle?.answeredQuestions)) {
@@ -217,8 +234,9 @@ export default function Scene() {
     }
 
     useEffect(() => {
-        if (!progressChanged || !state?.puzzleId || questions.length === 0) return;
+        if (!progressChanged || state?.puzzleId == null || questions.length === 0) return;
         try {
+            localStorage.setItem(getProgressStorageKey(state.puzzleId), JSON.stringify(answered));
             const saved = JSON.parse(localStorage.getItem("puzzles") ?? "[]");
             const updated = saved.map((puzzle) => puzzle.id === state.puzzleId
                 ? {
@@ -257,6 +275,9 @@ export default function Scene() {
         setCanRedo(false);
         setGenerationError("");
         try {
+            if (state?.puzzleId != null) {
+                localStorage.setItem(getProgressStorageKey(state.puzzleId), JSON.stringify([]));
+            }
             // clear this puzzle's saved progress, the way the page saves it
             const saved = JSON.parse(localStorage.getItem("puzzles") ?? "[]");
             localStorage.setItem("puzzles", JSON.stringify(saved.map((puzzle) => puzzle.id === state?.puzzleId
