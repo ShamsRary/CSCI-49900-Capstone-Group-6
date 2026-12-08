@@ -124,26 +124,22 @@ function Create() {
             return;
         }
 
-        let dbPuzzleId = null;
-        try {
-            const created = await api.createPuzzle({
-                creator_id: getCreatorId(),
-                title: puzzle.title,
-                questions: puzzle.questions,
-            });
-            dbPuzzleId = created?.puzzle_id ?? created?.id ?? null;
-        } catch (err) {
-            console.warn("Failed to sync puzzle to API; localStorage copy preserved:", err);
-        }
-
         //tells react router to open puzzle page and carry the title and questions pairs over
         navigate("/puzzle", {
             state: {
                 title: puzzle.title,
                 questions: puzzle.questions,
                 puzzleId: puzzle.id,
-                ...(dbPuzzleId != null ? { dbPuzzleId } : {}),
             },
+        });
+
+        // Keep the backend sync, but don't make opening the local puzzle wait for it.
+        api.createPuzzle({
+            creator_id: getCreatorId(),
+            title: puzzle.title,
+            questions: puzzle.questions,
+        }).catch((err) => {
+            console.warn("Failed to sync puzzle to API; localStorage copy preserved:", err);
         });
     }
 
