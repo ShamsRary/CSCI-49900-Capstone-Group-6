@@ -281,6 +281,28 @@ export default function Scene() {
     const regenerating = isRegenerating || gameLogic.busy;
     // Once the round is over (ended early, or every question done) the page is view-only until a new cube is made.
     const roundOver = gameLogic.snapshot?.status === "finished";
+    function saveEndedPuzzle(result) {
+        const puzzleIds = [...new Set([state?.dbPuzzleId, state?.puzzleId]
+            .filter((puzzleId) => puzzleId != null)
+            .map(String))];
+        if (!puzzleIds.length) return;
+        try {
+            const savedRoundState = JSON.parse(localStorage.getItem("puzzleRoundState") ?? "{}");
+            for (const puzzleId of puzzleIds) {
+                savedRoundState[puzzleId] = { ended: true, lastResult: result };
+            }
+            localStorage.setItem("puzzleRoundState", JSON.stringify(savedRoundState));
+
+            const savedPuzzles = JSON.parse(localStorage.getItem("puzzles") ?? "[]");
+            localStorage.setItem("puzzles", JSON.stringify(savedPuzzles.map((puzzle) =>
+                puzzle.id === state?.puzzleId || puzzleIds.includes(String(puzzle.dbPuzzleId))
+                    ? { ...puzzle, ended: true, lastResult: result }
+                    : puzzle
+            )));
+        } catch {
+            // Keep the game playable if browser storage is unavailable.
+        }
+    }
     function onRegenerateClick() {
         if (gameLogic.ready) gameLogic.regenerate();
         else regeneratePuzzle();
@@ -643,7 +665,7 @@ export default function Scene() {
                             <button className="btn-hint" type="button" onClick={() => setShowRegenerateConfirm(true)}>
                                 Regenerate
                             </button>
-                            <GameResults gameLogic={gameLogic} />
+                            <GameResults gameLogic={gameLogic} onResult={saveEndedPuzzle} />
                         </div>
                     </div>
                     

@@ -1,8 +1,10 @@
 import { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import { Link, useNavigate } from "react-router-dom";
 import { api } from "../api";
 
 const STORAGE_KEY = "puzzles";
+const ROUND_STATE_KEY = "puzzleRoundState";
 
 function getLoggedInUser() {
     try {
@@ -26,12 +28,23 @@ function readGuestPuzzles() {
     }
 }
 
+function readRoundState() {
+    try {
+        const saved = JSON.parse(localStorage.getItem(ROUND_STATE_KEY) ?? "{}");
+        return saved && typeof saved === "object" && !Array.isArray(saved) ? saved : {};
+    } catch {
+        return {};
+    }
+}
+
 function Library() {
     const [currentUser] = useState(getLoggedInUser);
     const [puzzles, setPuzzles] = useState(() => (getLoggedInUser() ? [] : readGuestPuzzles()));
     const [loading, setLoading] = useState(() => Boolean(getLoggedInUser()));
     const [puzzleToDelete, setPuzzleToDelete] = useState(null);
     const [puzzleToReplay, setPuzzleToReplay] = useState(null);
+    const [puzzleToShowResults, setPuzzleToShowResults] = useState(null);
+    const [roundState, setRoundState] = useState(readRoundState);
     const navigate = useNavigate();
 
     useEffect(() => {
@@ -77,9 +90,12 @@ function Library() {
         const puzzleId = puzzle.id ?? puzzle.puzzle_id;
         const updatedPuzzles = puzzles.map((savedPuzzle) =>
             (savedPuzzle.id ?? savedPuzzle.puzzle_id) === puzzleId
-                ? { ...savedPuzzle, completed: false, answeredQuestions: [] }
+                ? { ...savedPuzzle, completed: false, ended: false, lastResult: null, answeredQuestions: [] }
                 : savedPuzzle
         );
+        const updatedRoundState = { ...roundState, [String(puzzleId)]: { ended: false, lastResult: null } };
+        localStorage.setItem(ROUND_STATE_KEY, JSON.stringify(updatedRoundState));
+        setRoundState(updatedRoundState);
         if (!currentUser) {
             localStorage.setItem(STORAGE_KEY, JSON.stringify(updatedPuzzles));
         }
@@ -93,6 +109,22 @@ function Library() {
                 questions: puzzle.questions ?? [],
             },
         });
+    }
+
+    function getSavedRoundState(puzzle) {
+        const puzzleId = String(puzzle.id ?? puzzle.puzzle_id);
+        const directState = roundState[puzzleId];
+        if (directState) return directState;
+
+        // Puzzles started from Create use a local ID before the API assigns its database ID.
+        const localPuzzle = readGuestPuzzles().find((saved) => String(saved.dbPuzzleId) === puzzleId);
+        return localPuzzle ? roundState[String(localPuzzle.id)] ?? {} : {};
+    }
+
+    function formatTime(ms) {
+        if (!Number.isFinite(ms)) return "—";
+        const seconds = Math.round(ms / 1000);
+        return `${String(Math.floor(seconds / 60)).padStart(2, "0")}:${String(seconds % 60).padStart(2, "0")}`;
     }
 
     return (
@@ -149,23 +181,26 @@ function Library() {
                     {puzzles.map((puzzle) => {
                         const puzzleId = puzzle.id ?? puzzle.puzzle_id;
                         const questionCount = Array.isArray(puzzle.questions) ? puzzle.questions.length : 0;
+                        const savedRound = getSavedRoundState(puzzle);
+                        const canReplay = puzzle.completed === true || puzzle.ended === true || savedRound.ended === true;
+                        const result = savedRound.lastResult ?? puzzle.lastResult;
                         return (
                             <div className="card library-card" key={puzzleId}>
                                 <div className="library-card-topline">
                                     <div
                                         className={
                                             "library-card-icon" +
-                                            (puzzle.completed === true
+                                            (canReplay
                                                 ? " library-card-icon-complete"
                                                 : " library-card-icon-incomplete")
                                         }
                                         role="img"
-                                        aria-label={puzzle.completed === true ? "Puzzle complete" : "Puzzle incomplete"}
+                                        aria-label={canReplay ? "Puzzle ended" : "Puzzle incomplete"}
                                     >
                                         ✦
                                     </div>
 
-                                    {puzzle.completed === true && (
+                                    {canReplay && (
                                         <button
                                             className="btn-replay"
                                             type="button"
@@ -191,21 +226,32 @@ function Library() {
                                 </p>
 
                                 <div className="library-card-actions">
-                                    <button
-                                        className="btn library-play-button"
-                                        onClick={() =>
-                                            navigate("/puzzle", {
-                                                state: {
-                                                    puzzleId,
-                                                    dbPuzzleId: puzzle.puzzle_id ?? null,
-                                                    title: puzzle.title,
-                                                    questions: puzzle.questions ?? [],
-                                                },
-                                            })
-                                        }
-                                    >
-                                        Play Puzzle
-                                    </button>
+                                    {canReplay ? (
+                                        <button
+                                            className="btn library-play-button"
+                                            type="button"
+                                            onClick={() => setPuzzleToShowResults({ ...puzzle, lastResult: result })}
+                                        >
+                                            Results
+                                        </button>
+                                    ) : (
+                                        <button
+                                            className="btn library-play-button"
+                                            type="button"
+                                            onClick={() =>
+                                                navigate("/puzzle", {
+                                                    state: {
+                                                        puzzleId,
+                                                        dbPuzzleId: puzzle.puzzle_id ?? null,
+                                                        title: puzzle.title,
+                                                        questions: puzzle.questions ?? [],
+                                                    },
+                                                })
+                                            }
+                                        >
+                                            Play Puzzle
+                                        </button>
+                                    )}
 
                                     <button
                                         className="btn-remove"
@@ -259,6 +305,32 @@ function Library() {
                         </div>
                     </div>
                 </div>
+            )}
+
+            {puzzleToShowResults && createPortal(
+                <div className="confirm-overlay" onClick={(event) => {
+                    if (event.target === event.currentTarget) setPuzzleToShowResults(null);
+                }}>
+                    <div className="confirm-dialog" role="dialog" aria-modal="true" aria-labelledby="library-results-title">
+                        <h2 id="library-results-title">{puzzleToShowResults.title} Results</h2>
+                        {puzzleToShowResults.lastResult ? (
+                            <>
+                                {puzzleToShowResults.lastResult.completed && <p>Puzzle complete!</p>}
+                                <dl className="library-results-list">
+                                    <dt>Solve Time</dt><dd>{formatTime(puzzleToShowResults.lastResult.time_ms)}</dd>
+                                    <dt>Accuracy</dt><dd>{puzzleToShowResults.lastResult.clean_answers} of {puzzleToShowResults.lastResult.total_questions} ({puzzleToShowResults.lastResult.accuracy_percent}%)</dd>
+                                    <dt>Wrong Answers</dt><dd>{puzzleToShowResults.lastResult.wrong_guesses}</dd>
+                                    <dt>Hints</dt><dd>{puzzleToShowResults.lastResult.letter_hints}</dd>
+                                    <dt>Reveals</dt><dd>{puzzleToShowResults.lastResult.answers_shown}</dd>
+                                </dl>
+                            </>
+                        ) : <p>No saved results are available for this round.</p>}
+                        <div className="confirm-actions">
+                            <button className="btn-hint" type="button" onClick={() => setPuzzleToShowResults(null)}>Close</button>
+                        </div>
+                    </div>
+                </div>,
+                document.body
             )}
         </section>
     );

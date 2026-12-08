@@ -138,6 +138,13 @@ function Create() {
             creator_id: getCreatorId(),
             title: puzzle.title,
             questions: puzzle.questions,
+        }).then((created) => {
+            const dbPuzzleId = created?.puzzle_id ?? created?.id;
+            if (dbPuzzleId == null) return;
+            const savedPuzzles = JSON.parse(localStorage.getItem("puzzles") ?? "[]");
+            localStorage.setItem("puzzles", JSON.stringify(savedPuzzles.map((savedPuzzle) =>
+                savedPuzzle.id === puzzle.id ? { ...savedPuzzle, dbPuzzleId } : savedPuzzle
+            )));
         }).catch((err) => {
             console.warn("Failed to sync puzzle to API; localStorage copy preserved:", err);
         });
