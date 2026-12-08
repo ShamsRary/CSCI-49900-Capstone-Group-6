@@ -1,4 +1,4 @@
-import { BrowserRouter, Routes, Route, Link, NavLink } from 'react-router-dom'
+import { BrowserRouter, Routes, Route, Link, NavLink, Navigate } from 'react-router-dom'
 import { useState } from 'react'
 import Home from './pages/Home'
 import Library from './pages/Library'
@@ -35,7 +35,7 @@ function App() {
           </Link>
 
           <div className="nav-links">
-            <NavLink to="/" end>Home</NavLink>
+            {!currentUser && <NavLink to="/" end>Home</NavLink>}
             <NavLink to="/puzzle" state={{ title: 'Demo Puzzle' }}>Demo</NavLink>
             <NavLink to="/create">Create</NavLink>
             <NavLink to="/library">Collection</NavLink>
@@ -56,7 +56,7 @@ function App() {
       </header>
 
       <Routes>
-        <Route path="/" element={<Home />} />
+        <Route path="/" element={currentUser ? <Navigate to="/library" replace /> : <Home />} />
         <Route path="/library" element={<Library />} />
         <Route
           path="/login"
