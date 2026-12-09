@@ -5,6 +5,7 @@ import Library from './pages/Library'
 import Login from './pages/Login'
 import Puzzle from './pages/Puzzle'
 import Create from './pages/Create'
+import Groups from './pages/Groups'
 import logo from './assets/cube.png'
 
 function readStoredUser() {
@@ -39,6 +40,7 @@ function App() {
             <NavLink to="/puzzle" state={{ title: 'Demo Puzzle' }}>Demo</NavLink>
             <NavLink to="/create">Create</NavLink>
             <NavLink to="/library">Collection</NavLink>
+            <NavLink to="/groups">Groups</NavLink>
           </div>
 
           {currentUser ? (
@@ -58,6 +60,7 @@ function App() {
       <Routes>
         <Route path="/" element={currentUser ? <Navigate to="/library" replace /> : <Home />} />
         <Route path="/library" element={<Library />} />
+        <Route path="/groups" element={<Groups />} />
         <Route
           path="/login"
           element={<Login onLogin={(user) => setCurrentUser(user)} />}

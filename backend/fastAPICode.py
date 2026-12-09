@@ -51,8 +51,17 @@ class CreateGroupRequest(BaseModel):
 
 
 class AddGroupMemberRequest(BaseModel):
-    user_id: int
+    user_id: int | None = None
+    email: str | None = None
+    username: str | None = None
     role: str = "member"
+
+
+class SharePuzzleRequest(BaseModel):
+    group_id: int | None = None
+    recipient_user_id: int | None = None
+    recipient_email: str | None = None
+    recipient_username: str | None = None
 
 
 class CreateShareLinkRequest(BaseModel):
@@ -109,6 +118,25 @@ def get_current_user(authorization: str | None = Header(default=None)):
     return user
 
 
+def _resolve_user_id(cursor, *, user_id=None, email=None, username=None) -> int:
+    if user_id is not None:
+        cursor.execute("SELECT user_id FROM Users WHERE user_id = %s;", (user_id,))
+        row = cursor.fetchone()
+        if row:
+            return row["user_id"]
+    if email and email.strip():
+        cursor.execute("SELECT user_id FROM Users WHERE LOWER(email) = LOWER(%s);", (email.strip(),))
+        row = cursor.fetchone()
+        if row:
+            return row["user_id"]
+    if username and username.strip():
+        cursor.execute("SELECT user_id FROM Users WHERE LOWER(username) = LOWER(%s);", (username.strip(),))
+        row = cursor.fetchone()
+        if row:
+            return row["user_id"]
+    raise HTTPException(status_code=404, detail="Target user not found")
+
+
 @fastAPICode.get("/health")
 def health():
     conn = _connect()
@@ -142,6 +170,47 @@ def api_me(current_user: dict = Depends(get_current_user)):
     return current_user
 
 
+@fastAPICode.get("/groups")
+def api_list_groups(user_id: int):
+    conn = _connect()
+    try:
+        with conn.cursor() as cursor:
+            cursor.execute(
+                """
+                SELECT DISTINCT g.group_id, g.name, g.owner_id
+                FROM `Groups` g
+                LEFT JOIN Group_Members gm ON g.group_id = gm.group_id
+                WHERE g.owner_id = %s OR gm.user_id = %s
+                ORDER BY g.group_id DESC;
+                """,
+                (user_id, user_id),
+            )
+            groups = cursor.fetchall()
+
+            result = []
+            for g in groups:
+                cursor.execute(
+                    """
+                    SELECT gm.user_id, gm.role, u.username, u.email
+                    FROM Group_Members gm
+                    JOIN Users u ON gm.user_id = u.user_id
+                    WHERE gm.group_id = %s
+                    ORDER BY gm.user_id ASC;
+                    """,
+                    (g["group_id"],),
+                )
+                members = cursor.fetchall()
+                result.append({
+                    "group_id": g["group_id"],
+                    "name": g["name"],
+                    "owner_id": g["owner_id"],
+                    "members": members,
+                })
+        return {"groups": result}
+    finally:
+        conn.close()
+
+
 @fastAPICode.post("/groups")
 def api_create_group(req: CreateGroupRequest):
     try:
@@ -152,9 +221,28 @@ def api_create_group(req: CreateGroupRequest):
 
 @fastAPICode.post("/groups/{group_id}/members")
 def api_add_group_member(group_id: int, req: AddGroupMemberRequest):
+    conn = _connect()
     try:
-        add_group_member(group_id, req.user_id, req.role)
-        return {"group_id": group_id, "user_id": req.user_id, "role": req.role}
+        with conn.cursor() as cursor:
+            target_user_id = _resolve_user_id(
+                cursor,
+                user_id=req.user_id,
+                email=req.email,
+                username=req.username,
+            )
+        conn.commit()
+    except HTTPException:
+        conn.rollback()
+        raise
+    except Exception as exc:
+        conn.rollback()
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    finally:
+        conn.close()
+
+    try:
+        add_group_member(group_id, target_user_id, req.role)
+        return {"group_id": group_id, "user_id": target_user_id, "role": req.role}
     except Exception as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
@@ -200,6 +288,19 @@ def create_puzzle(req: CreatePuzzleRequest):
                 """,
                 (req.creator_id, puzzle_id),
             )
+            if req.group_id is not None:
+                cursor.execute(
+                    "SELECT user_id FROM Group_Members WHERE group_id = %s;",
+                    (req.group_id,),
+                )
+                for member in cursor.fetchall():
+                    cursor.execute(
+                        """
+                        INSERT IGNORE INTO User_Library (user_id, puzzle_id)
+                        VALUES (%s, %s);
+                        """,
+                        (member["user_id"], puzzle_id),
+                    )
         conn.commit()
     except Exception as exc:
         conn.rollback()
@@ -222,6 +323,63 @@ def create_puzzle(req: CreatePuzzleRequest):
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
     return {"puzzle_id": puzzle_id, "saved_questions": saved}
+
+
+@fastAPICode.post("/puzzles/{puzzle_id}/share")
+def api_share_puzzle(puzzle_id: int, req: SharePuzzleRequest):
+    conn = _connect()
+    try:
+        with conn.cursor() as cursor:
+            cursor.execute("SELECT puzzle_id FROM Puzzles WHERE puzzle_id = %s;", (puzzle_id,))
+            if not cursor.fetchone():
+                raise HTTPException(status_code=404, detail="Puzzle not found")
+
+            added_user_ids = []
+
+            if req.group_id is not None:
+                cursor.execute(
+                    "SELECT user_id FROM Group_Members WHERE group_id = %s;",
+                    (req.group_id,),
+                )
+                member_rows = cursor.fetchall()
+                for m in member_rows:
+                    cursor.execute(
+                        """
+                        INSERT IGNORE INTO User_Library (user_id, puzzle_id)
+                        VALUES (%s, %s);
+                        """,
+                        (m["user_id"], puzzle_id),
+                    )
+                    added_user_ids.append(m["user_id"])
+            else:
+                recipient_id = _resolve_user_id(
+                    cursor,
+                    user_id=req.recipient_user_id,
+                    email=req.recipient_email,
+                    username=req.recipient_username,
+                )
+                cursor.execute(
+                    """
+                    INSERT IGNORE INTO User_Library (user_id, puzzle_id)
+                    VALUES (%s, %s);
+                    """,
+                    (recipient_id, puzzle_id),
+                )
+                added_user_ids.append(recipient_id)
+
+        conn.commit()
+        return {
+            "puzzle_id": puzzle_id,
+            "shared_with_user_ids": added_user_ids,
+        }
+    except HTTPException:
+        conn.rollback()
+        raise
+    except Exception as exc:
+        conn.rollback()
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    finally:
+        conn.close()
 
 
 @fastAPICode.post("/sessions/start")

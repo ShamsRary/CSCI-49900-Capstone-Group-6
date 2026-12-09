@@ -2,7 +2,8 @@ import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { api } from "../api";
 
-function getCreatorId() {
+// Returns the active logged-in user's ID, or null when in guest mode
+function getActiveUserId() {
     try {
         const rawUser = localStorage.getItem("user") ?? localStorage.getItem("currentUser");
         if (rawUser) {
@@ -13,16 +14,22 @@ function getCreatorId() {
             }
         }
     } catch {
-        // ignore storage parse errors and fall back to default dev creator_id
+        // ignore storage parse errors and treat session as logged out
     }
-    return 1;
+    return null;
 }
 
 function Create() {
     const navigate = useNavigate();
+    const activeUserId = getActiveUserId();
+    const isLoggedIn = activeUserId != null;
+
     const [title, setTitle] = useState("");
         //a variable 'title', a function 'setTitle' to update the title
         //initialize the title state variable to an empty string
+
+    // Guest puzzles are always public; logged-in users can pick public or private
+    const [visibility, setVisibility] = useState("public");
 
     const [pairs, setPairs] = useState([
         //a state variable for the question-answer pairs
@@ -108,27 +115,54 @@ function Create() {
         }
         setError("");
 
+        const effectiveVisibility = isLoggedIn ? visibility : "public";
 
-        // create a puzzle object with a unique id, title, questions, and creation date
+        // create a puzzle object with a unique id, title, visibility, questions, and creation date
         const puzzle = {
             id: globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(16).slice(2)}`,
             title: title.trim(),
+            visibility: effectiveVisibility,
             questions,
             createdAt: new Date().toISOString(),
         };
-        try {
-            const savedPuzzles = JSON.parse(localStorage.getItem("puzzles") ?? "[]");
-            localStorage.setItem("puzzles", JSON.stringify([puzzle, ...savedPuzzles]));
-        } catch {
-            setError("This puzzle could not be saved in this browser. Check your browser storage settings.");
-            return;
+
+<<<<<<< HEAD
+=======
+        let dbPuzzleId = null;
+
+        if (isLoggedIn) {
+            // Logged-in puzzles are stored in MySQL under activeUserId rather than shared guest localStorage
+            try {
+                const created = await api.createPuzzle({
+                    creator_id: activeUserId,
+                    title: puzzle.title,
+                    visibility: effectiveVisibility,
+                    questions: puzzle.questions,
+                });
+                dbPuzzleId = created?.puzzle_id ?? created?.id ?? null;
+            } catch (err) {
+                console.warn("Failed to sync puzzle to API:", err);
+                setError("Could not save puzzle to your account database. Check that the backend is running.");
+                return;
+            }
+        } else {
+            // Guest puzzles are saved locally in browser storage as public
+            try {
+                const savedPuzzles = JSON.parse(localStorage.getItem("puzzles") ?? "[]");
+                localStorage.setItem("puzzles", JSON.stringify([puzzle, ...savedPuzzles]));
+            } catch {
+                setError("This puzzle could not be saved in this browser. Check your browser storage settings.");
+                return;
+            }
         }
 
+>>>>>>> 246d70b (Implement auth, groups, puzzle library sharing, and API cleanup)
         //tells react router to open puzzle page and carry the title and questions pairs over
         navigate("/puzzle", {
             state: {
                 title: puzzle.title,
                 questions: puzzle.questions,
+                visibility: effectiveVisibility,
                 puzzleId: puzzle.id,
             },
         });
@@ -166,6 +200,26 @@ function Create() {
                     onChange={(e) => setTitle(e.target.value)}
                     /* update the title state variable whenever the user types in the input field */
                 />
+
+                {/* Let signed-in users choose whether the puzzle is public or private */}
+                {isLoggedIn ? (
+                    <div style={{ marginTop: "16px" }}>
+                        <label htmlFor="puzzle-visibility"><strong>Visibility</strong></label>
+                        <select
+                            id="puzzle-visibility"
+                            value={visibility}
+                            onChange={(e) => setVisibility(e.target.value)}
+                            style={{ marginLeft: "10px" }}
+                        >
+                            <option value="public">Public (visible in public puzzles)</option>
+                            <option value="private">Private (only you can see it)</option>
+                        </select>
+                    </div>
+                ) : (
+                    <p className="library-date" style={{ marginTop: "12px" }}>
+                        Guest puzzles are saved in this browser as <strong>Public</strong>. Log in to save private puzzles to your account.
+                    </p>
+                )}
 
             </div>
 

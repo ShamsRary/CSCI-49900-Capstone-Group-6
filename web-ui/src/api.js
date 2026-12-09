@@ -12,11 +12,11 @@ function authHeaders() {
 
 async function request(path, options = {}) {
   const res = await fetch(`${API_BASE_URL}${path}`, {
+    ...options,
     headers: {
       "Content-Type": "application/json",
       ...(options.headers || {}),
     },
-    ...options,
   });
 
   if (!res.ok) {
@@ -123,11 +123,31 @@ export const api = {
       body: JSON.stringify({ name, owner_id }),
     }),
 
-  addGroupMember: (groupId, { user_id, role = "member" }) =>
+  listGroups: (userId) =>
+    request(`/groups?user_id=${userId}`, {
+      headers: authHeaders(),
+    }),
+
+  addGroupMember: (groupId, { user_id = null, email = null, username = null, role = "member" }) =>
     request(`/groups/${groupId}/members`, {
       method: "POST",
       headers: authHeaders(),
-      body: JSON.stringify({ user_id, role }),
+      body: JSON.stringify({ user_id, email, username, role }),
+    }),
+
+  sharePuzzle: (
+    puzzleId,
+    { group_id = null, recipient_user_id = null, recipient_email = null, recipient_username = null }
+  ) =>
+    request(`/puzzles/${puzzleId}/share`, {
+      method: "POST",
+      headers: authHeaders(),
+      body: JSON.stringify({
+        group_id,
+        recipient_user_id,
+        recipient_email,
+        recipient_username,
+      }),
     }),
 
   createShareLink: (puzzle_id) =>
@@ -141,4 +161,7 @@ export const api = {
 
   listPuzzles: (userId = null) =>
     request(userId != null ? `/puzzles?user_id=${userId}` : "/puzzles"),
+
+
+  
 };
