@@ -126,8 +126,6 @@ function Create() {
             createdAt: new Date().toISOString(),
         };
 
-<<<<<<< HEAD
-=======
         let dbPuzzleId = null;
 
         if (isLoggedIn) {
@@ -156,31 +154,15 @@ function Create() {
             }
         }
 
->>>>>>> 246d70b (Implement auth, groups, puzzle library sharing, and API cleanup)
         //tells react router to open puzzle page and carry the title and questions pairs over
         navigate("/puzzle", {
             state: {
                 title: puzzle.title,
                 questions: puzzle.questions,
                 visibility: effectiveVisibility,
-                puzzleId: puzzle.id,
+                puzzleId: dbPuzzleId ?? puzzle.id,
+                dbPuzzleId,
             },
-        });
-
-        // Keep the backend sync, but don't make opening the local puzzle wait for it.
-        api.createPuzzle({
-            creator_id: getCreatorId(),
-            title: puzzle.title,
-            questions: puzzle.questions,
-        }).then((created) => {
-            const dbPuzzleId = created?.puzzle_id ?? created?.id;
-            if (dbPuzzleId == null) return;
-            const savedPuzzles = JSON.parse(localStorage.getItem("puzzles") ?? "[]");
-            localStorage.setItem("puzzles", JSON.stringify(savedPuzzles.map((savedPuzzle) =>
-                savedPuzzle.id === puzzle.id ? { ...savedPuzzle, dbPuzzleId } : savedPuzzle
-            )));
-        }).catch((err) => {
-            console.warn("Failed to sync puzzle to API; localStorage copy preserved:", err);
         });
     }
 
@@ -216,7 +198,7 @@ function Create() {
                         </select>
                     </div>
                 ) : (
-                    <p className="library-date" style={{ marginTop: "12px" }}>
+                    <p className="library-date" style={{ marginTop: "12px", textAlign: "center" }}>
                         Guest puzzles are saved in this browser as <strong>Public</strong>. Log in to save private puzzles to your account.
                     </p>
                 )}
