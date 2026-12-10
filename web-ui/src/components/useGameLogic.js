@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { GenerateAsync } from "./AlgorInterface.js";
 import {
-  EndGame, GetResult, GetSnapshot, GetSummary, Regenerate, RevealAnswer, SetLayout, StartGame, SubmitAnswer, Unsolve, UseHint,
+  EndGame, GetResult, GetSnapshot, GetSummary, NoteHint, Regenerate, RevealAnswer, SetLayout, StartGame, SubmitAnswer, Unsolve, UseHint,
 } from "./GameLogicClient.js";
 import { diffAnswered, gamePairs, isWrongGuess, layoutSignature, letterUpdates } from "./gameLogicHelpers.js";
 
@@ -151,6 +151,15 @@ export function useGameLogic(page) {
     return pattern;
   }), [enqueue, refreshNow]);
 
+  // The page's plain Hint (the first letter and the length) shows nothing on the cube, so tell the game it was used.
+  const noteHint = useCallback((number) => {
+    if (!readyRef.current) return;
+    enqueue(async () => {
+      await NoteHint(number - 1);
+      await refreshNow();
+    }).catch(warn);
+  }, [enqueue, refreshNow]);
+
   // Give up on a question. Returns the answer.
   const giveUp = useCallback((number) => enqueue(async () => {
     const result = await RevealAnswer(number - 1);
@@ -188,5 +197,5 @@ export function useGameLogic(page) {
     }
   }).catch(reportError), [enqueue, refreshNow, reportError]);
 
-  return { ready, busy, error, snapshot, summary, letterHint, giveUp, regenerate, getResult, endGame };
+  return { ready, busy, error, snapshot, summary, letterHint, noteHint, giveUp, regenerate, getResult, endGame };
 }

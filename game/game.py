@@ -12,11 +12,20 @@ FINISHED = "finished"
 
 GIVE_UP_SCORE = 3
 
-# How many struggled questions are sent to the generator as priority words on regenerate
-MAX_PRIORITY_WORDS = 3
+# How many struggled questions are sent to the generator as priority words on regenerate: this share of
+# the puzzle, and at least 1. Priority words only stand out when most words are not priority, so the
+# number grows with the puzzle instead of staying fixed.
+PRIORITY_FRACTION = 0.15
+
+# A question only counts as struggled from this score up. One wrong guess (a score of 1) is often just a typo.
+MIN_STRUGGLE_SCORE = 2
 
 # The range used when regenerate picks a random intersection bias (placeholder: confirm with the generator's owner)
 RANDOM_BIAS_RANGE = (0.5, 5)
+
+def default_priority_count(question_count):
+    """How many priority words to send for a puzzle with this many questions."""
+    return max(1, int(question_count * PRIORITY_FRACTION + 0.5))
 
 def check_answer(question, guess):
     """True if the guess matches the question's answer (ignores case, spaces, punctuation)."""
@@ -54,6 +63,8 @@ class Game:
         self.round_wrong = [0] * len(questions)
         self.round_hint_clicks = [0] * len(questions)
         self.round_shown = [False] * len(questions)   # the answer was shown this round (an undo does not clear this)
+        self.basic_hints = [0] * len(questions)            # History: rounds in which the page's plain Hint was used on a question
+        self.round_basic_hint = [False] * len(questions)   # the plain Hint was already counted for a question this round
 
     def start(self):
         if self.status != NOT_STARTED:
@@ -158,10 +169,13 @@ class Game:
 
     def _reveal_by_letters(self, index):
         """The player revealed the last hidden letter with hints. That counts as showing the whole
-        word: the question is given up (GIVE_UP_SCORE), and this round's letter hints for it stop
-        counting separately, so the question scores GIVE_UP_SCORE in total."""
+        word: the question is given up (GIVE_UP_SCORE), and this round's hints for it stop counting
+        separately, so the question scores GIVE_UP_SCORE in total."""
         self.hints_used[index] -= self.round_letters[index]
         self.round_letters[index] = 0
+        if self.round_basic_hint[index]:
+            self.basic_hints[index] -= 1
+            self.round_basic_hint[index] = False
         self.solved[index] = True
         self.given_up[index] = True
         self.give_ups[index] += 1
@@ -169,6 +183,22 @@ class Game:
         self._show_word(index)
         if all(self.solved):
             self._finish()
+
+    def note_basic_hint(self, index):
+        """The player used the page's plain Hint (the first letter and the length of the answer).
+        It shows nothing on the cube, so it is counted here instead: once per question per round, and worth
+        one letter's share of the struggle score. Returns True when it was counted, False when this question
+        already had it this round."""
+        self._require_playing()
+        self._require_valid_index(index)
+        if self.solved[index]:
+            raise ValueError(f"Question {index} is already solved")
+        if self.round_basic_hint[index]:
+            return False
+        self.round_basic_hint[index] = True
+        self.basic_hints[index] += 1
+        self.round_hint_clicks[index] += 1
+        return True
 
     def reveal(self, index):
         """Show the answer (give up on this question). It counts as solved, but not as earned."""
@@ -224,7 +254,7 @@ class Game:
         """
         if self.status == NOT_STARTED:
             raise ValueError("Game has not started")
-        limit = MAX_PRIORITY_WORDS if priority_limit is None else priority_limit
+        limit = default_priority_count(len(self.questions)) if priority_limit is None else priority_limit
         if isinstance(limit, bool) or not isinstance(limit, int) or limit < 0:
             raise ValueError("Priority limit must be a whole number, 0 or more")
         if intersection_bias == "random":
@@ -246,6 +276,7 @@ class Game:
         self.round_wrong = [0] * count
         self.round_hint_clicks = [0] * count
         self.round_shown = [False] * count
+        self.round_basic_hint = [False] * count
         self.round_start = None
         self.round_end = None
         self.revealed = set()
@@ -268,18 +299,24 @@ class Game:
         return [self.round % len(self.questions)]
 
     def _score(self, index):
-        score = self.wrong_attempts[index] + self.hints_used[index]
+        """Wrong guesses, plus the share of the word that hints gave away, plus GIVE_UP_SCORE per shown answer.
+        Every hint (a revealed letter, or the page's plain Hint) is worth one letter's share of the word, so the
+        whole word revealed by hints is worth GIVE_UP_SCORE, the same as showing the answer. A long word does not
+        look like more struggle than a short one just because it has more letters."""
+        length = len(self.questions[index]["normalized"])
+        hints = self.hints_used[index] + self.basic_hints[index]
+        score = self.wrong_attempts[index] + hints * GIVE_UP_SCORE / length
         score += GIVE_UP_SCORE * self.give_ups[index]
-        return score
+        return round(score, 2)
 
     def struggle_ranking(self):
         """Question indexes the player had trouble with, worst first.
-
-        Score = wrong attempts + hints used (+ GIVE_UP_SCORE if they gave up).
-        Questions with a score of 0 are left out.
+        Score = wrong attempts + the share of the word that hints gave away (the whole word is worth
+        GIVE_UP_SCORE) + GIVE_UP_SCORE for each shown answer. See _score.
+        Questions below MIN_STRUGGLE_SCORE are left out.
         """
         scored = [(self._score(i), i) for i in range(len(self.questions))]
-        scored = [(s, i) for s, i in scored if s > 0]
+        scored = [(s, i) for s, i in scored if s >= MIN_STRUGGLE_SCORE]
         scored.sort(key=lambda pair: (-pair[0], pair[1]))
         return [i for _, i in scored]
 
@@ -320,7 +357,7 @@ class Game:
           clean_answers     questions solved with no wrong guess, letter hint or shown answer
           total_questions   how many questions the round has
           accuracy_percent  clean_answers out of total_questions, as a whole percent
-          letter_hints      letters revealed with hints this round
+          letter_hints      hints used this round: letters revealed, and 1 for each question where the plain Hint was used
           answers_shown     questions whose answer was shown (give up, or every letter revealed)
           unanswered        questions still open (more than 0 when the round was ended early)
           completed         True when every question is done
@@ -353,6 +390,7 @@ class Game:
             "round": self.round,
             "intersection_bias": self.intersection_bias,
             "layout_set": self.cells is not None,
+            "priority": [i + 1 for i in self.last_priority],   # question numbers sent to the generator for this cube
             "revealed": [list(pos) for pos in sorted(self.revealed)],
             "questions": [
                 {

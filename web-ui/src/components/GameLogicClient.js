@@ -15,6 +15,7 @@ export const StartGame = (pairs) => run({type: "start", pairs});
 export const SetLayout = (words) => run({type: "layout", words});
 export const SubmitAnswer = (index, guess) => run({type: "answer", index, guess});
 export const UseHint = (index) => run({type: "hint", index});
+export const NoteHint = (index) => run({type: "basichint", index});
 export const RevealAnswer = (index) => run({type: "reveal", index});
 export const GetSnapshot = () => run({type: "snapshot"});
 export const GetSummary = () => run({type: "summary"});

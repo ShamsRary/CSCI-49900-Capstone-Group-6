@@ -536,6 +536,7 @@ export default function Scene() {
             : questions.find((question) => !answered.includes(question.number));
         if (!targetQuestion) return;
         if (targetQuestion.number !== selected) chooseQuestion(targetQuestion.number);
+        gameLogic.noteHint(targetQuestion.number);
         const word = targetQuestion.answer;
         setHint("Starts with " + word[0].toUpperCase() + " and has " + word.length + " characters");
     }

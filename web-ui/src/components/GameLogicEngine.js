@@ -34,6 +34,7 @@ GAME.start()
   py.globals.set("GUESS", guess ?? "");
   if (type === "answer") return toJs(await py.runPythonAsync(`GAME.submit_answer(IDX, GUESS)`));
   if (type === "hint") return await py.runPythonAsync(`GAME.use_hint(IDX)`);
+  if (type === "basichint") return await py.runPythonAsync(`GAME.note_basic_hint(IDX)`);
   if (type === "reveal") return toJs(await py.runPythonAsync(`GAME.reveal(IDX)`));
   if (type === "snapshot") return toJs(await py.runPythonAsync(`GAME.snapshot()`));
   if (type === "summary") return toJs(await py.runPythonAsync(`GAME.behavior_summary()`));
